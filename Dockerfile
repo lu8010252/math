@@ -14,7 +14,7 @@ COPY server.py /app/server.py
 COPY web /app/web
 # 见理互动实验（错题本里「动手拆一拆」要用的单文件课件）
 COPY labs /app/labs
-# 题库（约 1.6 MB）直接打进镜像，镜像自包含；compose 里仍会挂载本地 questions/ 覆盖它
+# 题库（约 1.6 MB）直接打进镜像，镜像自包含；compose 不再挂载本地 questions/ 覆盖它
 COPY questions /app/questions
 
 # pages/ 通过 docker-compose 挂载（页图几百 MB，不进镜像）

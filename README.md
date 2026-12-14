@@ -47,6 +47,7 @@ _check_round.py            万、亿级四舍五入与改写专项复核
 _check_decimal.py          小数答案「干净度」专项复核（浮点尾巴 / 负数）
 _check_repro.py            题库可复现性闸门（生成器重跑结果必须和仓库题库一致）
 _check_labs.py             见理机制实验合规闸门（meta/题长/字号/无超纲 + 跨仓库防漂移比对）
+_sync_labs.py              成品课同步脚本（课程库 → labs/，按 meta.id 命名）
 _test_labs.py              见理实验接入自测（错题按题干挂上实验 / 实验文件可访问）
 _smoke_common.py           共享框架冒烟测试（汉字读法/四舍五入/身份证编码）
 _shapes.py                 题干形状统计（把数字换成 #，便于写独立复算规则）
@@ -192,6 +193,8 @@ docker pull ghcr.io/lu8010252/math:latest
 .venv/Scripts/python _check_decimal.py   # 小数答案的浮点尾巴与负数
 .venv/Scripts/python _check_repro.py     # 生成器重跑结果必须和仓库题库一致（防"改了生成器没重跑"）
 .venv/Scripts/python _check_labs.py      # 见理机制实验合规闸门（CI 里也跑这一关）
+.venv/Scripts/python _sync_labs.py       # 把课程库的成品课同步成 labs/<id>.html
+.venv/Scripts/python _sync_labs.py --check   # 只查漂移不写文件（有漂移退出码 1）
 .venv/Scripts/python _smoke_common.py    # 共享框架的读法/舍入/编码冒烟测试
 
 # 错题本归一化自测（需要本地服务在跑）
@@ -204,11 +207,29 @@ docker pull ghcr.io/lu8010252/math:latest
 `labs/` 下每门是一节见理成品课（机制实验）。错题本里命中对应知识点的题会出现「动手拆一拆」按钮，
 点开在全屏层里做实验，做完关掉回到错题本。
 
-- **原件在见理课程库** `lu8010252/jianli`，`labs/` 只是服务副本。每份课件在 `meta` 里用 `lib` 指回原件路径，
-  `_check_labs.py` 会拉 GitHub 上的原件做逐字节比对，防止两边改漂移。
+- **原件在见理课程库** `lu8010252/jianli`，`labs/` 只是**镜像**，不要手改镜像，要改就改原件。
+  `_check_labs.py` 会拉 GitHub 上的原件做逐字节比对，副本漂移直接 FAIL。
+- **三处共用一套编号**：课件 `meta.id` = 题库关卡号（`u1-2-12`）= `labs/` 文件名。
 - **实验靠题干片段挂靠**：`meta.covers` 写这门实验覆盖哪些题（题干片段），服务端运行时按题干匹配。
   所以题库换版、题目搬家之后照样对得上；连已经从题库移除的旧错题，也能拿到对应实验。
 - **题库 JSON 不写实验字段**：题库文件保持原样，实验关系只认 `meta.covers`，题库换版不用改题。
+
+### 同步机制
+
+`_sync_labs.py` 把课程库的成品课同步成 `labs/<meta.id>.html`：
+
+~~~bash
+python _sync_labs.py                    # 从课程库拉（GitHub main 分支）并写入 labs/
+python _sync_labs.py --check            # 只查差异不写，有漂移时退出码 1
+python _sync_labs.py --src E:\见理 --out labs   # 从本地课程库目录同步（离线调试）
+~~~
+
+CI 每次构建前都会先同步一次，所以镜像里的 `labs/` 永远是课程库当前的样子：
+
+- **定时**：每半小时跟一次（`schedule`）；课程没变就跳过构建，省构建分钟
+- **即时**：课程库推课时，若配了 `MATH_REPO_TOKEN` 密钥，可直接推到本仓库，立刻触发构建
+- **回写**：同步后的 `labs/` 自动提交回仓库，本地拉下来不会看到漂移
+- **闸门**：`_check_labs.py` 拉课程库原件逐字节比对，副本漂移直接 FAIL，不过就不出镜像
 
 题库现状：**上册 94 关 + 下册 100 关 = 共 194 关 / 2522 题**，每关 13 题。
 
