@@ -43,6 +43,10 @@ jobs:
             python _sync_labs.py
           fi
 
+      # 目录页跟着课走：每门课的标题、说明、配套题目都从 meta 生成，链接不会悬空
+      - name: 生成课程目录页
+        run: python _gen_labs_index.py
+
       - name: 记录内容是否变化
         id: diff
         run: |
@@ -93,6 +97,9 @@ jobs:
       # 再同步一次：保证构建上下文里的 labs/ 就是课程库当前的样子
       - name: 同步见理课程库成品课
         run: python _sync_labs.py
+
+      - name: 生成课程目录页
+        run: python _gen_labs_index.py
 
       - name: 准备 QEMU（支持 arm64 模拟）
         uses: docker/setup-qemu-action@v3

@@ -29,6 +29,7 @@ import tempfile
 import urllib.request
 
 DEFAULT_REPO = "lu8010252/jianli"
+INDEX_NAME = "index.html"   # labs/index.html 是生成的课程目录页
 DEFAULT_BRANCH = "main"
 COURSE_DIR = "数学"
 META_RE = re.compile(r'<script[^>]*id="seeli-meta"[^>]*>(.*?)</script>', re.S)
@@ -113,6 +114,8 @@ def apply(items, out_dir, write=True):
     for f in sorted(os.listdir(out_dir)):
         if not f.endswith(".html"):
             continue
+        if f == INDEX_NAME:
+            continue          # 目录页是生成的，不是课程库里的课，别删
         if f[:-5] in items:
             continue
         if write:

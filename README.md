@@ -48,6 +48,7 @@ _check_decimal.py          小数答案「干净度」专项复核（浮点尾�
 _check_repro.py            题库可复现性闸门（生成器重跑结果必须和仓库题库一致）
 _check_labs.py             见理机制实验合规闸门（meta/题长/字号/无超纲 + 跨仓库防漂移比对）
 _sync_labs.py              成品课同步脚本（课程库 → labs/，按 meta.id 命名）
+_gen_labs_index.py         课程目录页生成器（labs/index.html，从各课 meta 生成）
 _test_labs.py              见理实验接入自测（错题按题干挂上实验 / 实验文件可访问）
 _smoke_common.py           共享框架冒烟测试（汉字读法/四舍五入/身份证编码）
 _shapes.py                 题干形状统计（把数字换成 #，便于写独立复算规则）
@@ -195,6 +196,8 @@ docker pull ghcr.io/lu8010252/math:latest
 .venv/Scripts/python _check_labs.py      # 见理机制实验合规闸门（CI 里也跑这一关）
 .venv/Scripts/python _sync_labs.py       # 把课程库的成品课同步成 labs/<id>.html
 .venv/Scripts/python _sync_labs.py --check   # 只查漂移不写文件（有漂移退出码 1）
+.venv/Scripts/python _gen_labs_index.py     # 生成 labs/index.html（课程目录页）
+.venv/Scripts/python _gen_labs_index.py --check   # 查目录页与 labs/ 是否一致
 .venv/Scripts/python _smoke_common.py    # 共享框架的读法/舍入/编码冒烟测试
 
 # 错题本归一化自测（需要本地服务在跑）
@@ -230,6 +233,14 @@ CI 每次构建前都会先同步一次，所以镜像里的 `labs/` 永远是�
 - **即时**：课程库推课时，若配了 `MATH_REPO_TOKEN` 密钥，可直接推到本仓库，立刻触发构建
 - **回写**：同步后的 `labs/` 自动提交回仓库，本地拉下来不会看到漂移
 - **闸门**：`_check_labs.py` 拉课程库原件逐字节比对，副本漂移直接 FAIL，不过就不出镜像
+
+### 课程目录页
+
+`labs/index.html` 是学习站里的见理实验目录页（`/labs/`），列着每一节课的标题、说明、题库编号
+和配套题目，点开就是课件。首页「🔬 见理实验库」卡片直接进它。
+
+目录页由 `_gen_labs_index.py` 从各课的 `meta` 生成，不用手写；`_check_labs.py` 会检查它的链接
+有没有悬空、每门课有没有被链到。课程增删改之后跑一次同步 + 生成即可。
 
 题库现状：**上册 94 关 + 下册 100 关 = 共 194 关 / 2522 题**，每关 13 题。
 

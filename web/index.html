@@ -972,6 +972,7 @@ function viewHome() {
     '<button class="mini" data-act="openbook" data-book="up">📖 打开课本<small>上册 ' + esc(bci.pages) + '</small></button>' +
     (dnOpen ? '<button class="mini" data-act="openbook" data-book="dn">📖 打开课本<small>下册 ' + esc(dci.pages) + '</small></button>' : '') +
     '<button class="mini" data-act="report">📊 学习报告<small>近 7 天与各关掌握度</small></button>' +
+    '<button class="mini" data-act="labs">🔬 见理实验库<small>' + ((DB && DB.meta && DB.meta.labs) || []).length + ' 节机制实验</small></button>' +
   '</div>' +
   (ME && ME.role === "parent"
     ? '<div class="sec-h"><span class="sec-n">3</span>家长</div>' +
@@ -2395,6 +2396,7 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "lab-close") { closeLab(); return; }
+  if (act === "labs") { window.location.href = "/labs/"; return; }
   if (act === "sub-wrong") {
     const w = S.wrong[t.dataset.id];
     if (!w) return;

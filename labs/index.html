@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>见理 · 机制实验库</title>
+<style>
+  :root{
+    --paper:#F6F4EE; --desk:#FCFBF8; --ink:#1C2B33;
+    --accent:#00668A; --amber:#B8651B; --coral:#B8352E;
+    --line:rgba(28,43,51,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:'PingFang SC','Hiragino Sans GB',-apple-system,'Microsoft YaHei',sans-serif;
+    font-size:15px; line-height:1.7;
+  }
+  .wrap{max-width:960px;margin:0 auto;padding:28px 18px 60px}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line)}
+  .seal{
+    width:46px;height:46px;border-radius:9px;background:var(--coral);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:1px;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);flex:0 0 auto
+  }
+  h1{margin:0;font-size:21px;letter-spacing:.5px}
+  .count{font-size:15px;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:2px 12px;white-space:nowrap}
+  .sub{font-size:15px;color:#6B7A82;flex:1 1 100%;margin:0}
+  .back{
+    display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 16px;
+    border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--accent);
+    text-decoration:none;font-size:15px;font-weight:600
+  }
+  .back:hover{border-color:var(--accent)}
+  .list{display:flex;flex-direction:column;gap:14px;margin-top:20px}
+  .card{
+    display:flex;gap:14px;align-items:flex-start;text-decoration:none;color:inherit;
+    background:var(--desk);border:1px solid var(--line);border-left:5px solid var(--accent);
+    border-radius:12px;padding:16px 18px
+  }
+  .card:hover{box-shadow:0 6px 18px rgba(4,27,38,.08);border-color:rgba(0,102,138,.40)}
+  .card .body{flex:1 1 auto;min-width:0}
+  .card h3{margin:0 0 4px;font-size:18px;font-weight:700}
+  .card .desc{margin:0 0 10px;font-size:15px;color:#4A5B64}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .meta span{font-size:15px;color:#5C6A72;background:#F1EFE8;border-radius:999px;padding:1px 10px}
+  .qs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .qs b{font-size:15px;color:#7F8E96;font-weight:500}
+  .qs span{font-size:15px;color:#3D4A52;background:#EDF3F5;border-radius:6px;padding:1px 8px}
+  .go{flex:0 0 auto;align-self:center;font-size:15px;color:var(--accent);font-weight:600;white-space:nowrap}
+  .empty{margin-top:26px;padding:22px;border:1px dashed var(--line);border-radius:12px;color:#6B7A82;font-size:15px;text-align:center}
+  footer{margin-top:30px;font-size:15px;color:#7F8E96;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="seal">见理</div>
+    <h1>见理 · 机制实验库</h1>
+    <span class="count">共 3 节</span>
+    <p class="sub">一节课只拆一个卡点｜做错题时，错题本里点「动手拆一拆」也能直接进来</p>
+  </header>
+
+  <a class="back" href="/">← 回到学习站</a>
+
+  <div class="list">
+    <a class="card" href="u1-1-11.html">
+      <div class="body">
+        <h3>被除数变了，除数没变</h3>
+        <p class="desc">284 添个 0，商从 10 变成 101：变的是份数，不是每份的大小。</p>
+        <div class="meta"><span>题库编号 u1-1-11</span><span>四年级</span><span>数学</span><span>除法</span><span>份数模型</span><span>商不变</span></div>
+        <div class="qs"><b>配套题目</b><span>284 ÷ 28</span><span>157 ÷ 35</span><span>同时乘 6</span></div>
+      </div>
+      <span class="go">动手拆一拆 →</span>
+    </a>
+    <a class="card" href="u1-2-10.html">
+      <div class="body">
+        <h3>商是两位数，被除数最大是多少</h3>
+        <p class="desc">孩子算出 33×99＝3267 就交卷，漏掉了还能加的余数 32。</p>
+        <div class="meta"><span>题库编号 u1-2-10</span><span>四年级</span><span>数学</span><span>除法</span><span>余数</span><span>试商</span><span>最大值</span></div>
+        <div class="qs"><b>配套题目</b><span>商是两位数</span></div>
+      </div>
+      <span class="go">动手拆一拆 →</span>
+    </a>
+    <a class="card" href="u1-2-12.html">
+      <div class="body">
+        <h3>余数不能丢</h3>
+        <p class="desc">135÷40 的商是 3，可 15 粒还没分完：余数不写出来，这个商就是错的。</p>
+        <div class="meta"><span>题库编号 u1-2-12</span><span>四年级</span><span>数学</span><span>除法</span><span>余数</span><span>试商</span><span>验算</span></div>
+        <div class="qs"><b>配套题目</b><span>135 ÷ 40</span><span>397 ÷ 17</span><span>494 ÷ 19</span></div>
+      </div>
+      <span class="go">动手拆一拆 →</span>
+    </a>
+  </div>
+
+  <footer>这些课都是单文件网页，离线也能用。哪道题做错了，错题本里会挂上「动手拆一拆」，点开就是对应的实验。</footer>
+</div>
+</body>
+</html>

@@ -195,11 +195,32 @@ def check_against_library(path, meta):
     return None, None
 
 
+def check_catalog(files):
+    """课程目录页检查：目录页必须在，链接不能悬空，每门课都得被链到。"""
+    path = os.path.join(LABS_DIR, "index.html")
+    if not os.path.exists(path):
+        return ["缺少 labs/index.html（课程目录页，跑 python _gen_labs_index.py 生成）"]
+    with io.open(path, encoding="utf-8") as fh:
+        html = fh.read()
+    problems = []
+    linked = set()
+    for href in re.findall(r'href="([^"]+)"', html):
+        if href.startswith(("http://", "https://", "/", "#")):
+            continue
+        linked.add(href)
+        if not os.path.exists(os.path.join(LABS_DIR, href)):
+            problems.append("目录页里的链接指向不存在的文件：%s" % href)
+    for f in files:
+        if f not in linked:
+            problems.append("%s 没有出现在目录页里（孩子浏览不到）" % f)
+    return problems
+
+
 def main():
     if not os.path.isdir(LABS_DIR):
         print("[FAIL] 没有 labs/ 目录")
         return 1
-    files = sorted(f for f in os.listdir(LABS_DIR) if f.endswith(".html"))
+    files = sorted(f for f in os.listdir(LABS_DIR) if f.endswith(".html") and f != "index.html")
     if not files:
         print("[FAIL] labs/ 里没有成品课")
         return 1
@@ -230,6 +251,14 @@ def main():
                 print("  - %s" % p)
         else:
             print("[OK] %s" % f)
+    cat = check_catalog(files)
+    if cat:
+        total += len(cat)
+        print("[FAIL] labs/index.html")
+        for p in cat:
+            print("  - %s" % p)
+    else:
+        print("[OK] labs/index.html（课程目录页，%d 节课链接正常）" % len(files))
     if total:
         print("[FAIL] 共 %d 处问题" % total)
         return 1

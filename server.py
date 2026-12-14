@@ -1355,7 +1355,8 @@ if WEB_DIR.is_dir():
 if PAGES_DIR.is_dir():
     app.mount("/pages", StaticFiles(directory=str(PAGES_DIR)), name="pages")
 if LABS_DIR.is_dir():
-    app.mount("/labs", StaticFiles(directory=str(LABS_DIR)), name="labs")
+    # html=True：访问 /labs/ 时直接返回 labs/index.html（见理实验目录页）
+    app.mount("/labs", StaticFiles(directory=str(LABS_DIR), html=True), name="labs")
 
 
 @app.get("/")
