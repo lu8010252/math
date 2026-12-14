@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>见理 · 四年级 · 被除数变了，除数没变</title>
+<script type="application/json" id="seeli-meta">
+{"id":"u1-1-11","v":1,"title":"被除数变了，除数没变","stage":"四年级","subject":"数学","proto":"E","tags":["除法","份数模型","商不变"],"date":"2026-12-14","desc":"284 添个 0，商从 10 变成 101：变的是份数，不是每份的大小。","covers":["284 ÷ 28","157 ÷ 35","同时乘 6"],"lib":"数学/见理-四年级-数学-被除数变了除数没变.html"}
+</script>
+<style>
+  :root{
+    --paper:#F6F4EE; --desk:#FCFBF8; --deep:#041B26;
+    --ink:#1C2B33; --accent:#00668A; --amber:#B8651B; --green:#167251; --coral:#B8352E;
+    --d-cyan:#56CCF2; --d-amber:#F5B041; --d-green:#4ED49A; --d-coral:#F2746B; --d-note:#EBF5FA;
+    --line:rgba(28,43,51,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:'PingFang SC','Hiragino Sans GB',-apple-system,'Microsoft YaHei',sans-serif;
+    font-size:15px; line-height:1.65; overflow-x:hidden;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:14px 14px 34px}
+  .topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0 12px;border-bottom:1px solid var(--line)}
+  .seal{
+    flex:0 0 auto;width:44px;height:44px;border-radius:8px;background:var(--coral);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:1px;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)
+  }
+  .topbar h1{margin:0;font-size:18px;line-height:1.3;flex:1 1 180px;min-width:0}
+  .tag{font-size:15px;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:2px 10px;white-space:nowrap}
+  .tag.alt{color:var(--amber);border-color:var(--amber)}
+  .speak{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--desk);color:var(--ink);font-size:15px;font-family:inherit;cursor:pointer}
+  .speak[hidden]{display:none}
+
+  .problem{
+    margin:12px 0 0;background:var(--desk);border:1px solid var(--line);
+    border-left:4px solid var(--accent);border-radius:12px;padding:10px 12px;
+    font-size:16px;font-weight:600;line-height:1.55
+  }
+  .problem span{color:var(--accent);font-weight:700;margin-right:8px}
+  .predict{margin:12px 0;background:var(--desk);border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:12px;padding:10px 12px}
+  .predict .k{font-size:15px;color:var(--amber);font-weight:700;margin-right:8px}
+  .predict .q{font-size:16px;font-weight:600;display:inline}
+  .guesses{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .guess{min-height:44px;flex:1 1 120px;min-width:0;padding:8px 12px;border-radius:10px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;font-family:inherit;text-align:left}
+  .guess[aria-pressed="true"]{border-color:var(--accent);background:rgba(0,102,138,.08);font-weight:600}
+  .guessnote{margin-top:8px;font-size:15px;color:var(--accent);display:none}
+  .guessnote.on{display:block}
+
+  .lab{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+  .stage{flex:1 1 380px;min-width:0;background:var(--deep);border-radius:14px;padding:12px;box-shadow:0 10px 24px rgba(4,27,38,.18)}
+  .stage canvas{display:block;width:100%;height:auto;border-radius:8px}
+  .console{flex:0 1 300px;min-width:0;display:flex;flex-direction:column;gap:12px}
+  @media (max-width:820px){
+    .lab{flex-direction:column;align-items:stretch}
+    .stage{flex:0 0 auto}
+    .console{flex:1 1 auto;width:100%}
+  }
+
+  .panel{background:var(--desk);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .panel h2{margin:0 0 8px;font-size:16px;font-weight:700}
+  .row{display:flex;align-items:center;gap:10px}
+  .row label{font-size:15px;flex:0 0 auto;min-width:52px}
+  input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:0;height:44px;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:999px;background:rgba(0,102,138,.18)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.28)}
+  input[type=range]::-moz-range-track{height:8px;border-radius:999px;background:rgba(0,102,138,.18)}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border:3px solid #fff;border-radius:50%;background:var(--accent)}
+  .ticks{display:flex;justify-content:space-between;font-size:15px;color:#6B7A82;margin-top:-2px}
+  .readout{font-size:15px;font-variant-numeric:tabular-nums;margin-top:4px}
+
+  .telemetry{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cell{background:#F1EFE8;border-radius:10px;padding:8px 10px;min-width:0}
+  .cell b{display:block;font-size:15px;color:#5C6A72;font-weight:500}
+  .cell span{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  .verdict{font-size:15px;background:rgba(22,114,81,.09);border-left:4px solid var(--green);border-radius:8px;padding:8px 10px}
+  .verdict.warn{background:rgba(184,101,27,.10);border-left-color:var(--amber)}
+  .verdict.bad{background:rgba(184,53,46,.10);border-left-color:var(--coral)}
+  .verdict.top{background:rgba(0,102,138,.10);border-left-color:var(--accent)}
+
+  .quiz{margin-top:16px}
+  .quiz h2{margin:0 0 10px;font-size:17px;letter-spacing:.5px}
+  .qgrid{display:flex;gap:12px;flex-wrap:wrap}
+  .qcard{flex:1 1 300px;min-width:0;background:var(--desk);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .qcard .no{font-size:15px;color:var(--accent);font-weight:700;letter-spacing:1px}
+  .qcard .stem{font-size:16px;font-weight:600;margin:4px 0 10px}
+  .opts{display:flex;flex-direction:column;gap:8px}
+  .opt{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;font-family:inherit;text-align:left;padding:8px 12px;cursor:pointer}
+  .opt.right{border-color:var(--green);background:rgba(22,114,81,.10);font-weight:600}
+  .opt.wrong{border-color:var(--coral);background:rgba(184,53,46,.08)}
+  .opt:disabled{opacity:.75;cursor:default}
+  .fb{margin-top:10px;font-size:15px;display:none;border-radius:8px;padding:8px 10px}
+  .fb.on{display:block}
+  .fb.hint{background:rgba(184,101,27,.10);border-left:4px solid var(--amber)}
+  .fb.solve{background:rgba(22,114,81,.10);border-left:4px solid var(--green)}
+  .fb .vq{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+  .fb .vq .vt{font-weight:600;margin-bottom:7px}
+
+  .row label{font-size:15px;flex:0 0 auto;min-width:104px;white-space:nowrap}
+  .ticks{padding-left:114px}
+  .slider{margin:0 0 10px}
+  .term{font-size:15px;color:#4A5860;margin:10px 0 12px;line-height:1.6}
+  .term b{color:var(--accent)}
+  .widebtn{min-height:44px;width:100%;border-radius:10px;border:1px solid var(--accent);background:rgba(0,102,138,.08);color:var(--accent);font-size:15px;font-family:inherit;cursor:pointer;font-weight:600}
+  .widebtn[aria-pressed="true"]{background:var(--accent);color:#fff}
+  .ctx{font-size:15px;color:#5C6A72;margin:3px 0 8px}
+  .vstem{font-size:16px;font-weight:600;margin:6px 0 3px}
+  .sumup{margin-top:12px;background:rgba(22,114,81,.09);border-left:4px solid var(--green);border-radius:8px;padding:9px 11px;font-size:15px;display:none;line-height:1.6}
+  .sumup.on{display:block}
+  .audit{margin-top:18px;background:var(--desk);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .audit h2{margin:0 0 6px;font-size:15px;font-weight:700;color:#5C6A72;letter-spacing:.5px}
+  .audit ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px}
+  .audit li::before{content:"○ ";color:#8A979E}
+  .audit li.ok::before{content:"● ";color:var(--green)}
+  .audit li.bad::before{content:"● ";color:var(--coral)}
+  .stamp{font-weight:700}
+  .stamp.ok{color:var(--green)}
+  .stamp.fix{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="seal">见理</div>
+    <h1>被除数变了，除数没变</h1>
+    <span class="tag">四年级</span>
+    <span class="tag alt">数学</span>
+    <button class="speak" id="speakBtn" type="button" data-speak="#predictQ">读给我听</button>
+  </div>
+
+  <div class="problem"><span>题目</span>284 ÷ 28 = 10……4，只把被除数末尾添一个 0，新的商是（　）</div>
+
+  <div class="predict">
+    <span class="k">先猜再探</span>
+    <span class="q" id="predictQ">除数没变，商也不变？</span>
+    <div class="guesses" id="guesses"></div>
+    <div class="guessnote" id="guessNote"></div>
+  </div>
+
+  <div class="lab">
+    <div class="stage">
+      <canvas id="cv" aria-label="份数模型：每个方块是一份，余下的粒散在旁边"></canvas>
+    </div>
+    <div class="console">
+      <div class="panel">
+        <h2>拖一拖，被除数和每份怎么变</h2>
+        <div class="slider">
+          <div class="row">
+            <label for="s1">被除数 ×几</label>
+            <input id="s1" type="range" min="1" max="10" step="1" value="1">
+          </div>
+          <div class="ticks"><span>1</span><span>5</span><span>10</span></div>
+        </div>
+        <div class="slider">
+          <div class="row">
+            <label for="s2">每份 ×几</label>
+            <input id="s2" type="range" min="1" max="10" step="1" value="1">
+          </div>
+          <div class="ticks"><span>1</span><span>5</span><span>10</span></div>
+        </div>
+        <p class="term"><b>商</b>就是被除数里有几份。比如 284 粒糖按每份 28 粒去分，能分 10 份，多的 4 粒就是余下的。</p>
+        <button class="widebtn" id="partsBtn" type="button" aria-pressed="false">只用份数看</button>
+      </div>
+      <div class="verdict" id="verdict">—</div>
+    </div>
+  </div>
+
+  <div class="quiz">
+    <h2>概念核验</h2>
+    <div class="qgrid" id="qgrid"></div>
+    <div class="sumup" id="sumup"></div>
+  </div>
+
+  <div class="audit">
+    <h2>页内自检 <span class="stamp" id="stamp">检测中…</span></h2>
+    <ul id="auditList"></ul>
+  </div>
+</div>
+
+<script>
+/* 份数模型：被除数里有几份，商就是几 */
+var BASE_D = 284, BASE_PER = 28;              /* 起点：284 ÷ 28 = 10……4 */
+var state = { m: 1, k: 1, partsOnly: false, guess: null, tries: [0,0] };
+
+/* 被除数 ＝ 284 × m；每份 ＝ 28 × k；
+   商 ＝ ⌊被除数 ÷ 每份⌋；余 ＝ 被除数 － 商 × 每份 */
+function model(m, k){
+  m = Math.max(1, Math.min(10, Math.round(m)));
+  k = Math.max(1, Math.min(10, Math.round(k)));
+  var d = BASE_D * m, per = BASE_PER * k;
+  var q = Math.floor(d / per), r = d - q * per;
+  return { m: m, k: k, d: d, per: per, q: q, r: r };
+}
+
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+var CW = 600, CH = 300, PLAN = null;
+
+/* 固定设计框（viewBox）840×360：画布的分区比例按这个框来定；
+   实际坐标换算成 CSS 像素，字号始终给足 15px，手机上也不挤 */
+var VB_W = 840, VB_H = 360;
+
+function fontOf(size){ return '600 ' + size + 'px "PingFang SC","Microsoft YaHei",sans-serif'; }
+function measure(t, size){ ctx.font = fontOf(size); return ctx.measureText(t).width; }
+
+/* 画布坐标一律用 CSS 像素；份数阵列每行 10 块，块大小按可用宽度自动定，绝不硬塞 */
+function plan(){
+  var cw = Math.round(cv.parentNode.clientWidth - 24);
+  if (!cw || cw < 80) cw = 600;
+  var m = model(state.m, state.k);
+  var narrow = cw < 620;
+  var pad = 14, gap = 4, colGap = 24, rowGap = 4;
+  var contentW = cw - pad * 2;
+  var arrW = narrow ? contentW : Math.floor((contentW - colGap) * 0.60);
+  var remW = narrow ? contentW : (contentW - colGap - arrW);
+  var block = Math.floor((arrW - 9 * gap) / 10);
+  block = Math.max(16, Math.min(44, block));
+  var rows = Math.max(1, Math.ceil(m.q / 10));
+  var arrH = rows * (block + rowGap) - rowGap;
+  var dotCell = 12, dotR = 2.5;
+  var dCols = Math.max(1, Math.floor(remW / dotCell));
+  var dRows = Math.ceil(m.r / dCols);
+  var remH = m.r > 0 ? dRows * dotCell : 0;
+
+  var headSegs = [
+    { t: '被除数 ' + m.d + ' ÷', c: '#EBF5FA' },
+    { t: '每份 ' + m.per + ' ＝', c: '#9FB3BD' },
+    { t: '商 ' + m.q, c: '#4ED49A' },
+    { t: '…… 余 ' + m.r, c: '#F5B041' }
+  ];
+  var headLines = wrapSegs(headSegs, 16, contentW);
+  var readSegs = state.partsOnly
+    ? [ { t: '商 ＝ 份数 ＝ ' + m.q + ' 份', c: '#4ED49A' } ]
+    : [ { t: '每份 ' + m.per + ' 粒', c: '#EBF5FA' },
+        { t: '共 ' + m.q + ' 份', c: '#56CCF2' },
+        { t: '余 ' + m.r + ' 粒', c: '#F5B041' },
+        { t: '商 ' + m.q, c: '#4ED49A' } ];
+  var readLines = wrapSegs(readSegs, 15, contentW);
+
+  var headTop = pad + 16, headH = 26;
+  var zoneTop = headTop + (headLines.length - 1) * headH + 12;
+  var arrTitleY = zoneTop + 15, arrTop = arrTitleY + 12;
+  var arrCountY = arrTop + arrH + 19;
+  var cap = captionText(m);
+  var captionY = arrCountY + 24;
+  var arrBottom = captionY + 8;
+  var remTitleY, remTop, remBottom;
+  if (narrow){
+    remTitleY = arrBottom + 14 + 15; remTop = remTitleY + 12; remBottom = remTop + remH;
+  } else {
+    remTitleY = zoneTop + 15; remTop = remTitleY + 12; remBottom = remTop + remH;
+  }
+  var zoneBottom = narrow ? remBottom : Math.max(arrBottom, remBottom);
+  var h = Math.round(zoneBottom + 8 + readLines.length * 24 + pad);
+  return { cw: cw, h: h, narrow: narrow, pad: pad, gap: gap, rowGap: rowGap,
+           arrX: pad, arrW: arrW, block: block, rows: rows,
+           remX: narrow ? pad : (pad + arrW + colGap), remW: remW,
+           arrTitleY: arrTitleY, arrTop: arrTop, arrCountY: arrCountY, captionY: captionY, cap: cap,
+           remTitleY: remTitleY, remTop: remTop, dotCell: dotCell, dotR: dotR, dCols: dCols,
+           headLines: headLines, headTop: headTop, headH: headH,
+           readLines: readLines, contentW: contentW, m: m };
+}
+
+function sizeCanvas(){
+  var p = plan();
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  CW = p.cw; CH = p.h; PLAN = p;
+  cv.style.height = CH + 'px';
+  cv.width = Math.round(CW * dpr);
+  cv.height = Math.round(CH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* 容器宽度一变（滚动条出现、窗口缩放），画布必须跟着重算，
+   否则画布内部按旧宽度画、显示时被压扁，文字会横向挤掉 */
+function fitCanvas(){
+  var p = plan();
+  if (Math.round(p.cw) === CW && Math.round(p.h) === CH) return false;
+  sizeCanvas();
+  render();
+  return true;
+}
+
+if (window.ResizeObserver){
+  var ro = new ResizeObserver(function(){ fitCanvas(); });
+  ro.observe(cv.parentNode);
+}
+
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function plate(x, y, text, opt){
+  opt = opt || {};
+  var size = opt.size || 16;
+  ctx.font = '600 ' + size + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+  var w = ctx.measureText(text).width;
+  var padX = 7, padY = 4;
+  var rx = opt.align === 'center' ? x - w / 2 - padX : (opt.align === 'right' ? x - w - padX : x - padX);
+  ctx.fillStyle = opt.plate || 'rgba(4,27,38,.86)';
+  roundRect(rx, y - size * .78 - padY, w + padX * 2, size * 1.45 + padY, 6);
+  ctx.fill();
+  ctx.fillStyle = opt.color || '#EBF5FA';
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = opt.align === 'center' ? 'center' : (opt.align === 'right' ? 'right' : 'left');
+  ctx.fillText(text, x, y);
+  ctx.textAlign = 'left';
+}
+
+/* 一行里分好几段、各自不同颜色（算式行、读数行） */
+function segPlate(x, y, segs, size){
+  var i, w = 0;
+  ctx.font = fontOf(size);
+  for (i = 0; i < segs.length; i++) w += ctx.measureText(segs[i].t).width;
+  var padX = 8, padY = 4;
+  ctx.fillStyle = 'rgba(235,245,250,.08)';
+  roundRect(x, y - size * 0.92, w + padX * 2, size * 1.5 + padY, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(235,245,250,.18)'; ctx.lineWidth = 1; ctx.stroke();
+  var cx = x + padX;
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  for (i = 0; i < segs.length; i++){
+    ctx.fillStyle = segs[i].c || '#EBF5FA';
+    ctx.fillText(segs[i].t, cx, y);
+    cx += ctx.measureText(segs[i].t).width;
+  }
+}
+
+/* 文字太长就按宽度折行，几何不随字变形 */
+function wrapSegs(segs, size, maxW){
+  var lines = [], cur = [], curW = 0, i, w;
+  for (i = 0; i < segs.length; i++){
+    ctx.font = fontOf(size);
+    w = ctx.measureText(segs[i].t).width;
+    if (cur.length && curW + w > maxW){ lines.push(cur); cur = []; curW = 0; }
+    cur.push(segs[i]); curW += w;
+  }
+  if (cur.length) lines.push(cur);
+  return lines;
+}
+
+/* 散点位置：固定算法，每次重画散点落点一样 */
+function jitter(i, s){
+  var x = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) - 0.5;
+}
+
+/* 画面上那句对照话：份数变了还是没变 */
+function captionText(m){
+  if (m.m === 1 && m.k === 1) return { t: '起点：10 份 × 28 粒 ＝ 284 粒', c: '#9FB3BD' };
+  if (m.k === 1) return { t: '每份没动，份数 ' + m.q + ' 份，商变 ' + m.q, c: '#F2746B' };
+  if (m.m === 1) return { t: '每份变大，份数 ' + m.q + ' 份，商变 ' + m.q, c: '#F5B041' };
+  if (m.m === m.k) return { t: '一起乘 ' + m.m + '，份数还是 ' + m.q + ' 份，商不变', c: '#4ED49A' };
+  return { t: '每份乘 ' + m.k + '，份数 ' + m.q + ' 份，商 ' + m.q, c: '#56CCF2' };
+}
+
+/* 份数阵列：每个方块 ＝ 1 份，最后一份加粗发光 */
+function drawParts(p){
+  var m = p.m, j, row, col, bx, by, active, txt;
+  for (j = 0; j < m.q; j++){
+    row = Math.floor(j / 10); col = j % 10;
+    bx = p.arrX + col * (p.block + p.gap);
+    by = p.arrTop + row * (p.block + p.rowGap);
+    active = (j === m.q - 1);
+    ctx.save();
+    if (active){ ctx.shadowColor = 'rgba(86,204,242,.85)'; ctx.shadowBlur = 14; }
+    ctx.fillStyle = active ? 'rgba(86,204,242,.34)' : 'rgba(86,204,242,.12)';
+    roundRect(bx, by, p.block, p.block, 5); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = active ? '#8FE3FF' : '#56CCF2';
+    ctx.lineWidth = active ? 3.2 : 1.6;
+    roundRect(bx, by, p.block, p.block, 5); ctx.stroke();
+    ctx.restore();
+    /* 块内写明这一份有多少粒 */
+    if (!state.partsOnly && p.block >= 22){
+      txt = String(m.per);
+      if (measure(txt, 15) <= p.block - 4){
+        ctx.font = fontOf(15);
+        ctx.fillStyle = active ? '#EBF5FA' : 'rgba(235,245,250,.70)';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(txt, bx + p.block / 2, by + p.block / 2 + 1);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+    }
+  }
+}
+
+/* 余下的粒：单独画成散点 */
+function drawRest(p){
+  var m = p.m, i, c, r, dx, dy;
+  for (i = 0; i < m.r; i++){
+    c = i % p.dCols; r = Math.floor(i / p.dCols);
+    dx = p.remX + c * p.dotCell + p.dotCell / 2 + jitter(i, 1) * 3;
+    dy = p.remTop + r * p.dotCell + p.dotCell / 2 + jitter(i, 2) * 3;
+    ctx.beginPath(); ctx.arc(dx, dy, p.dotR, 0, Math.PI * 2);
+    ctx.fillStyle = state.partsOnly ? 'rgba(245,176,65,.22)' : '#F5B041';
+    ctx.fill();
+  }
+}
+
+function draw(p){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, CW, CH);
+  ctx.fillStyle = '#041B26';
+  ctx.fillRect(0, 0, CW, CH);
+  var m = p.m, i;
+
+  /* 顶部算式行：被除数 ÷ 每份 ＝ 商 …… 余 */
+  for (i = 0; i < p.headLines.length; i++){
+    segPlate(p.pad, p.headTop + i * p.headH, p.headLines[i], 16);
+  }
+
+  /* 左：份数阵列（一个方块 ＝ 一份） */
+  var t1 = state.partsOnly ? '每个方块 ＝ 1 份' : '每个方块 ＝ 1 份（每份 ' + m.per + ' 粒）';
+  if (measure(t1, 15) > p.contentW) t1 = '每个方块 ＝ 1 份';
+  plate(p.arrX, p.arrTitleY, t1, { size: 15, color: '#9FB3BD', plate: 'rgba(235,245,250,.08)' });
+  drawParts(p);
+  plate(p.arrX, p.arrCountY, '共 ' + m.q + ' 份', { size: 16, color: '#56CCF2', plate: 'rgba(235,245,250,.08)' });
+  plate(p.arrX, p.captionY, p.cap.t, { size: 15, color: p.cap.c, plate: 'rgba(235,245,250,.08)' });
+
+  /* 右：余下的粒，单独散点 */
+  var remTitle = state.partsOnly ? '余下的先不看' : (m.r > 0 ? '余下的 ' + m.r + ' 粒' : '没有余下的');
+  plate(p.remX, p.remTitleY, remTitle, { size: 15, color: state.partsOnly ? '#9FB3BD' : '#F5B041', plate: 'rgba(235,245,250,.08)' });
+  drawRest(p);
+
+  /* 底部读数行 */
+  var ry = CH - p.pad - (p.readLines.length - 1) * 24;
+  for (i = 0; i < p.readLines.length; i++){
+    segPlate(p.pad, ry + i * 24, p.readLines[i], 15);
+  }
+}
+
+function verdictText(m){
+  if (state.guess === null) return '先在上面点一个你的想法，再来拖滑块。';
+  if (m.m === 1 && m.k === 1) return '起点：284 ÷ 28 = 10……4。10 份，每份 28 粒。';
+  if (m.k === 1) return '除数没动（每份还是 28 粒），份数却从 10 份变成 ' + m.q + ' 份 —— 商变成 ' + m.q + ' 了，商没有不变。剩下的粒也多了：' + m.r + ' 粒。';
+  if (m.m === 1) return '每份变大到 ' + m.per + ' 粒，能分的份数变成 ' + m.q + ' 份，商是 ' + m.q + '。';
+  if (m.m === m.k) return '被除数和每份一起乘 ' + m.m + '：每份 ' + m.per + ' 粒，份数还是 ' + m.q + ' 份 —— 商不变，还是 ' + m.q + '。';
+  return '被除数乘 ' + m.m + '、每份乘 ' + m.k + '：每份 ' + m.per + ' 粒，份数 ' + m.q + ' 份，商是 ' + m.q + '。';
+}
+
+function render(){
+  sizeCanvas();
+  var p = PLAN, m = p.m;
+  draw(p);
+
+  var v = document.getElementById('verdict');
+  v.textContent = verdictText(m);
+  v.className = 'verdict ' + (m.k === 1 && m.m > 1 ? 'bad' : (m.m === m.k ? 'top' : 'warn'));
+}
+
+var speakBtn = document.getElementById('speakBtn');
+var canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+if (!canSpeak){
+  speakBtn.hidden = true;
+} else {
+  speakBtn.addEventListener('click', function(){
+    try {
+      window.speechSynthesis.cancel();
+      var node = document.querySelector(speakBtn.getAttribute('data-speak') || '#predictQ');
+      var text = node ? node.textContent.trim() : '';
+      if (!text) return;
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN'; u.rate = .92;
+      window.speechSynthesis.speak(u);
+    } catch (e){}
+  });
+}
+
+var GUESSES = [
+  { text: '是，商不会变', note: '那就去拖「被除数 ×几」，拖到 10：每份还是 28 粒，被除数变成 2840 粒，份数会变吗？' },
+  { text: '不，商会变大', note: '要分两种情况：只有被除数变大，还是每份也跟着变大？两个滑块都拖一拖，比比份数。' },
+  { text: '不确定', note: '不确定就先动手：先只拖「被除数 ×几」，再两个一起拖，看份数怎么变。' }
+];
+(function(){
+  var box = document.getElementById('guesses');
+  var note = document.getElementById('guessNote');
+  GUESSES.forEach(function(g, i){
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'guess'; b.textContent = g.text;
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', function(){
+      Array.prototype.forEach.call(box.children, function(c){ c.setAttribute('aria-pressed', 'false'); });
+      b.setAttribute('aria-pressed', 'true');
+      note.textContent = g.note; note.classList.add('on');
+      state.guess = i;
+      render();
+    });
+    box.appendChild(b);
+  });
+})();
+
+document.getElementById('s1').addEventListener('input', function(e){
+  state.m = Number(e.target.value);
+  render();
+});
+
+document.getElementById('s2').addEventListener('input', function(e){
+  state.k = Number(e.target.value);
+  render();
+});
+
+var partsBtn = document.getElementById('partsBtn');
+partsBtn.addEventListener('click', function(){
+  state.partsOnly = !state.partsOnly;
+  partsBtn.setAttribute('aria-pressed', state.partsOnly ? 'true' : 'false');
+  render();
+});
+
+var QUESTIONS = [
+  {
+    ctx: '在 284 ÷ 28 = 10……4 里：',
+    stem: '被除数乘 10，商是几',
+    options: [ { t: '101', ok: true }, { t: '10', ok: false }, { t: '100', ok: false } ],
+    hint: '回到上面，看份数变成几份',
+    okTitle: '对上了！',
+    answer: '正确答案是 101。',
+    explain: '除数没变，每份还是 28 粒；被除数变成 2840 粒，份数就从 10 份变成 101 份，商是 101。',
+    variant: {
+      stem: '被除数乘 3，商是几',
+      options: [ { t: '30', ok: true }, { t: '28', ok: false }, { t: '84', ok: false } ],
+      answer: '30 —— 284×3＝852，852÷28＝30……12。'
+    }
+  },
+  {
+    ctx: '在 284 ÷ 28 = 10……4 里：',
+    stem: '被除数、除数同乘 6，商也乘 6？',
+    options: [ { t: '对', ok: false }, { t: '错', ok: true } ],
+    hint: '回到上面，看份数变了没有',
+    okTitle: '看清了：',
+    answer: '答案是「错」。',
+    explain: '被除数和除数一起乘 6，每份变大到 168 粒，能分的份数还是 10 份 —— 份数没变，商也就不变，还是 10。',
+    variant: {
+      stem: '被除数、除数同乘 2，商也乘 2？',
+      options: [ { t: '商乘 2', ok: false }, { t: '商不变', ok: true } ],
+      answer: '商不变 —— 一起乘几，份数都不变，商也就不变。'
+    }
+  }
+];
+
+function lockCard(opts){
+  Array.prototype.forEach.call(opts.children, function(c){ c.disabled = true; });
+}
+function markRight(opts, q){
+  Array.prototype.forEach.call(opts.children, function(c, i){
+    if (q.options[i] && q.options[i].ok) c.classList.add('right');
+  });
+}
+
+(function buildQuiz(){
+  var gridEl = document.getElementById('qgrid');
+  QUESTIONS.forEach(function(q, qi){
+    var card = document.createElement('div');
+    card.className = 'qcard';
+    card.innerHTML = '<div class="no">核验 0' + (qi + 1) + '</div><div class="ctx"></div><div class="stem"></div><div class="opts"></div><div class="fb"></div>';
+    card.querySelector('.ctx').textContent = q.ctx;
+    card.querySelector('.stem').textContent = q.stem;
+    var opts = card.querySelector('.opts');
+    var fb = card.querySelector('.fb');
+
+    q.options.forEach(function(o){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt'; b.textContent = o.t;
+      b.addEventListener('click', function(){
+        if (state.tries[qi] >= 99) return;
+        if (o.ok){
+          b.classList.add('right');
+          lockCard(opts);
+          state.tries[qi] = 99;
+          fb.className = 'fb solve on';
+          fb.innerHTML = '<b>' + (q.okTitle || '就是这个理。') + '</b>' + q.explain;
+          showSumup();
+        } else {
+          b.classList.add('wrong');
+          b.disabled = true;
+          state.tries[qi] += 1;
+          if (state.tries[qi] === 1){
+            fb.className = 'fb hint on';
+            fb.textContent = '再试一次：' + q.hint;
+          } else {
+            state.tries[qi] = 99;
+            lockCard(opts);
+            markRight(opts, q);
+            fb.className = 'fb solve on';
+            fb.innerHTML = '<b>' + q.answer + '</b>' + q.explain +
+              '<div class="vq"><div class="vt">换一题试试：</div><div class="vstem"></div><div class="vopts"></div></div>';
+            showSumup();
+            fb.querySelector('.vstem').textContent = q.variant.stem;
+            var vbox = fb.querySelector('.vopts');
+            vbox.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:7px';
+            q.variant.options.forEach(function(vo){
+              var vb = document.createElement('button');
+              vb.type = 'button'; vb.className = 'opt'; vb.style.flex = '1 1 110px';
+              vb.textContent = vo.t;
+              vb.addEventListener('click', function(){
+                if (vo.ok){
+                  vb.classList.add('right');
+                  Array.prototype.forEach.call(vbox.querySelectorAll('button'), function(x){ x.disabled = true; });
+                  var tip = document.createElement('div');
+                  tip.style.cssText = 'flex:1 1 100%;font-size:15px;color:#167251;font-weight:600';
+                  tip.textContent = q.variant.answer;
+                  vbox.appendChild(tip);
+                } else {
+                  vb.classList.add('wrong');
+                  vb.disabled = true;
+                }
+              });
+              vbox.appendChild(vb);
+            });
+          }
+        }
+      });
+      opts.appendChild(b);
+    });
+    gridEl.appendChild(card);
+  });
+})();
+
+/* 答完给一句机制总结 */
+function showSumup(){
+  var el = document.getElementById('sumup');
+  if (!el) return;
+  el.textContent = '记住这句话：被除数变几倍，份数就变几倍，商跟着变；被除数和每份一起变几倍，份数不变，商就不变。';
+  el.classList.add('on');
+}
+
+var BANNED = [/[a-zA-Z]\s*[=＝]/, /设.{0,4}为/, /百分数|百分比|%/, /负数|－\d/, /S\s*=\s*[a-z]{1,2}\s*[×*]/i,
+              /打分|用时|排名|计时|答对/, /方程|未知数/, /分数/, /小数.{0,3}[乘除]/];
+function textOf(el){ return (el && el.textContent || '').replace(/\s+/g, ''); }
+
+function audit(){
+  var root = document.documentElement, results = [];
+  var cw = root.clientWidth;
+  var over = (root.scrollWidth - cw) > 1;
+  if (!over){
+    Array.prototype.forEach.call(document.querySelectorAll('.wrap *'), function(el){
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && (r.right > cw + 1 || r.left < -1)) over = true;
+    });
+  }
+  results.push({ id: 'overflow', label: '无横向溢出', ok: !over });
+
+  var bodyText = document.body.innerText || '';
+  results.push({ id: 'nan', label: '无空值', ok: !/NaN|undefined|null/.test(bodyText) });
+
+  var stems = document.querySelectorAll('.stem, #predictQ'), longStem = false;
+  Array.prototype.forEach.call(stems, function(s){ if (textOf(s).length > 15) longStem = true; });
+  results.push({ id: 'stem', label: '题干够短', ok: !longStem });
+
+  var banned = BANNED.some(function(re){ return re.test(bodyText); });
+  results.push({ id: 'scope', label: '不超纲', ok: !banned });
+
+  var unclickable = false;
+  Array.prototype.forEach.call(document.querySelectorAll('button'), function(b){
+    if (b.offsetParent === null) return;
+    var r = b.getBoundingClientRect();
+    if (r.height < 43.5 || getComputedStyle(b).pointerEvents === 'none') unclickable = true;
+  });
+  results.push({ id: 'tap', label: '都能点', ok: !unclickable });
+
+  var stage = document.querySelector('.stage').getBoundingClientRect(), overlap = false;
+  [document.querySelector('.console'), document.querySelector('.quiz')].forEach(function(el){
+    if (!el) return;
+    var r = el.getBoundingClientRect();
+    if (!(r.left >= stage.right - 1 || r.right <= stage.left + 1 || r.top >= stage.bottom - 1 || r.bottom <= stage.top + 1)) overlap = true;
+  });
+  var cvEl = document.querySelector('#cv'), squashed = false;
+  if (cvEl && cvEl.width && cvEl.height){
+    var cr = cvEl.getBoundingClientRect();
+    if (cr.width > 0 && cr.height > 0){
+      var ia = cvEl.width / cvEl.height, da = cr.width / cr.height;
+      if (Math.abs(ia - da) / da > 0.02) squashed = true;
+    }
+  }
+  results.push({ id: 'layout', label: '不压字 · 画不变形', ok: !overlap && !squashed });
+  return results;
+}
+
+function autofix(){
+  var root = document.documentElement, fixed = false;
+  if (root.scrollWidth - root.clientWidth > 1){
+    document.body.style.overflowX = 'hidden';
+    document.querySelectorAll('.lab,.qgrid,.guesses').forEach(function(el){ el.style.flexWrap = 'wrap'; });
+    document.querySelectorAll('.console,.qcard').forEach(function(el){ el.style.minWidth = '0'; });
+    if (root.scrollWidth - root.clientWidth > 1){
+      document.querySelectorAll('.console,.qcard,.stage').forEach(function(el){
+        el.style.width = '100%'; el.style.flex = '1 1 100%';
+      });
+    }
+    fixed = true;
+  }
+  document.querySelectorAll('button').forEach(function(b){
+    if (b.offsetParent !== null && b.getBoundingClientRect().height < 43.5){
+      b.style.minHeight = '44px'; fixed = true;
+    }
+  });
+  return fixed;
+}
+
+function showAudit(list){
+  var ul = document.getElementById('auditList');
+  var stamp = document.getElementById('stamp');
+  ul.innerHTML = '';
+  var allOk = true;
+  list.forEach(function(r){
+    var li = document.createElement('li');
+    li.textContent = r.label;
+    if (r.ok) li.className = 'ok';
+    else { li.className = 'bad'; allOk = false; li.textContent = r.label + '（已修正一次）'; }
+    ul.appendChild(li);
+  });
+  stamp.textContent = allOk ? '自检通过' : '已修正，仍有一项需看一眼';
+  stamp.className = 'stamp ' + (allOk ? 'ok' : 'fix');
+}
+
+window.addEventListener('load', function(){
+  sizeCanvas();
+  render();
+  /* 等滚动条出现、容器宽度稳定后再自检，否则会把"还没定尺"误判成不合格 */
+  setTimeout(function(){
+    fitCanvas();
+    var first = audit();
+    if (first.some(function(r){ return !r.ok; })){
+      autofix();
+      sizeCanvas();
+      render();
+      setTimeout(function(){ showAudit(audit()); }, 60);
+    } else {
+      showAudit(first);
+    }
+  }, 120);
+});
+
+var rt;
+window.addEventListener('resize', function(){
+  clearTimeout(rt);
+  rt = setTimeout(function(){ fitCanvas(); }, 150);
+});
+</script>
+</body>
+</html>

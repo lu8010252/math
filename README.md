@@ -46,6 +46,8 @@ _check_sol.py              解析一致性复核（等式成立/单位换算/提
 _check_round.py            万、亿级四舍五入与改写专项复核
 _check_decimal.py          小数答案「干净度」专项复核（浮点尾巴 / 负数）
 _check_repro.py            题库可复现性闸门（生成器重跑结果必须和仓库题库一致）
+_check_labs.py             见理机制实验合规闸门（meta/题长/字号/无超纲 + 跨仓库防漂移比对）
+_test_labs.py              见理实验接入自测（错题按题干挂上实验 / 实验文件可访问）
 _smoke_common.py           共享框架冒烟测试（汉字读法/四舍五入/身份证编码）
 _shapes.py                 题干形状统计（把数字换成 #，便于写独立复算规则）
 _peek.py                   按题干形状抽样审读（同一形状只看一道代表题）
@@ -189,11 +191,24 @@ docker pull ghcr.io/lu8010252/math:latest
 .venv/Scripts/python _check_round.py     # 万、亿级四舍五入与改写
 .venv/Scripts/python _check_decimal.py   # 小数答案的浮点尾巴与负数
 .venv/Scripts/python _check_repro.py     # 生成器重跑结果必须和仓库题库一致（防"改了生成器没重跑"）
+.venv/Scripts/python _check_labs.py      # 见理机制实验合规闸门（CI 里也跑这一关）
 .venv/Scripts/python _smoke_common.py    # 共享框架的读法/舍入/编码冒烟测试
 
 # 错题本归一化自测（需要本地服务在跑）
 .venv/Scripts/python _test_wrong.py http://127.0.0.1:8000 <家长口令>
+.venv/Scripts/python _test_labs.py http://127.0.0.1:8000 <家长口令>   # 错题按题干挂上实验
 ```
+
+## 见理机制实验（labs/）
+
+`labs/` 下每门是一节见理成品课（机制实验）。错题本里命中对应知识点的题会出现「动手拆一拆」按钮，
+点开在全屏层里做实验，做完关掉回到错题本。
+
+- **原件在见理课程库** `lu8010252/jianli`，`labs/` 只是服务副本。每份课件在 `meta` 里用 `lib` 指回原件路径，
+  `_check_labs.py` 会拉 GitHub 上的原件做逐字节比对，防止两边改漂移。
+- **实验靠题干片段挂靠**：`meta.covers` 写这门实验覆盖哪些题（题干片段），服务端运行时按题干匹配。
+  所以题库换版、题目搬家之后照样对得上；连已经从题库移除的旧错题，也能拿到对应实验。
+- **题库 JSON 不写实验字段**：题库文件保持原样，实验关系只认 `meta.covers`，题库换版不用改题。
 
 题库现状：**上册 94 关 + 下册 100 关 = 共 194 关 / 2522 题**，每关 13 题。
 

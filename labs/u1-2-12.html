@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>见理 · 四年级 · 余数不能丢</title>
+<script type="application/json" id="seeli-meta">
+{"id":"u1-2-12","v":1,"title":"余数不能丢","stage":"四年级","subject":"数学","proto":"E","tags":["除法","余数","试商","验算"],"date":"2026-12-14","desc":"135÷40 的商是 3，可 15 粒还没分完：余数不写出来，这个商就是错的。","covers":["135 ÷ 40","397 ÷ 17","494 ÷ 19"],"lib":"数学/见理-四年级-数学-余数不能丢.html"}
+</script>
+<style>
+  :root{
+    --paper:#F6F4EE; --desk:#FCFBF8; --deep:#041B26;
+    --ink:#1C2B33; --accent:#00668A; --amber:#B8651B; --green:#167251; --coral:#B8352E;
+    --d-cyan:#56CCF2; --d-amber:#F5B041; --d-green:#4ED49A; --d-coral:#F2746B; --d-note:#EBF5FA;
+    --line:rgba(28,43,51,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:'PingFang SC','Hiragino Sans GB',-apple-system,'Microsoft YaHei',sans-serif;
+    font-size:15px; line-height:1.65; overflow-x:hidden;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:14px 14px 34px}
+  .topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0 12px;border-bottom:1px solid var(--line)}
+  .seal{
+    flex:0 0 auto;width:44px;height:44px;border-radius:8px;background:var(--coral);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:1px;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)
+  }
+  .topbar h1{margin:0;font-size:18px;line-height:1.3;flex:1 1 180px;min-width:0}
+  .tag{font-size:15px;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:2px 10px;white-space:nowrap}
+  .tag.alt{color:var(--amber);border-color:var(--amber)}
+  .speak{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--desk);color:var(--ink);font-size:15px;font-family:inherit;cursor:pointer}
+  .speak[hidden]{display:none}
+
+  .problem{
+    margin:12px 0 0;background:var(--desk);border:1px solid var(--line);
+    border-left:4px solid var(--accent);border-radius:12px;padding:10px 12px;
+    font-size:16px;font-weight:600;line-height:1.55
+  }
+  .problem span{color:var(--accent);font-weight:700;margin-right:8px}
+  .predict{margin:12px 0;background:var(--desk);border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:12px;padding:10px 12px}
+  .predict .k{font-size:15px;color:var(--amber);font-weight:700;margin-right:8px}
+  .predict .q{font-size:16px;font-weight:600;display:inline}
+  .guesses{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .guess{min-height:44px;flex:1 1 120px;min-width:0;padding:8px 12px;border-radius:10px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;font-family:inherit;text-align:left}
+  .guess[aria-pressed="true"]{border-color:var(--accent);background:rgba(0,102,138,.08);font-weight:600}
+  .guessnote{margin-top:8px;font-size:15px;color:var(--accent);display:none}
+  .guessnote.on{display:block}
+
+  .lab{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+  .stage{flex:1 1 380px;min-width:0;background:var(--deep);border-radius:14px;padding:12px;box-shadow:0 10px 24px rgba(4,27,38,.18)}
+  .stage svg{display:block;width:100%;height:auto;border-radius:8px}
+  .stage svg text{font-family:'PingFang SC','Hiragino Sans GB',-apple-system,'Microsoft YaHei',sans-serif}
+  .needguess{
+    margin:0 0 10px;background:rgba(86,204,242,.10);border:1px solid rgba(86,204,242,.55);
+    color:#EBF5FA;font-size:15px;border-radius:10px;padding:8px 10px
+  }
+  .needguess.off{display:none}
+  .console{flex:0 1 300px;min-width:0;display:flex;flex-direction:column;gap:12px}
+  @media (max-width:820px){
+    .lab{flex-direction:column;align-items:stretch}
+    .stage{flex:0 0 auto}
+    .console{flex:1 1 auto;width:100%}
+  }
+
+  .panel{background:var(--desk);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .panel h2{margin:0 0 8px;font-size:16px;font-weight:700}
+  .row{display:flex;align-items:center;gap:10px}
+  .row label{font-size:15px;flex:0 0 auto;min-width:86px}
+  input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:0;height:44px;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:999px;background:rgba(0,102,138,.18)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.28)}
+  input[type=range]::-moz-range-track{height:8px;border-radius:999px;background:rgba(0,102,138,.18)}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border:3px solid #fff;border-radius:50%;background:var(--accent)}
+  .ticks{display:flex;justify-content:space-between;font-size:15px;color:#6B7A82;margin-top:-2px}
+  .readout{font-size:16px;font-variant-numeric:tabular-nums;margin-top:6px;line-height:1.5}
+  .checkbtn{
+    min-height:44px;width:100%;margin-top:10px;padding:9px 12px;border-radius:10px;
+    border:1px solid var(--accent);background:rgba(0,102,138,.10);color:var(--accent);
+    font-size:16px;font-weight:600;font-family:inherit;cursor:pointer
+  }
+  .checkbtn[disabled]{opacity:.6;cursor:default}
+  .termline{font-size:15px;color:#5C6A72;line-height:1.55}
+  .termline b{color:var(--amber)}
+
+  .verdict{font-size:15px;background:rgba(22,114,81,.09);border-left:4px solid var(--green);border-radius:8px;padding:8px 10px}
+  .verdict.warn{background:rgba(184,101,27,.10);border-left-color:var(--amber)}
+  .verdict.bad{background:rgba(184,53,46,.10);border-left-color:var(--coral)}
+  .verdict.top{background:rgba(0,102,138,.10);border-left-color:var(--accent)}
+
+  .quiz{margin-top:16px}
+  .quiz h2{margin:0 0 10px;font-size:17px;letter-spacing:.5px}
+  .qgrid{display:flex;gap:12px;flex-wrap:wrap}
+  .qcard{flex:1 1 300px;min-width:0;background:var(--desk);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .qcard .no{font-size:15px;color:var(--accent);font-weight:700;letter-spacing:1px}
+  .qcard .stem{font-size:16px;font-weight:600;margin:4px 0 10px}
+  .opts{display:flex;flex-direction:column;gap:8px}
+  .opt{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;font-family:inherit;text-align:left;padding:8px 12px;cursor:pointer}
+  .opt.right{border-color:var(--green);background:rgba(22,114,81,.10);font-weight:600}
+  .opt.wrong{border-color:var(--coral);background:rgba(184,53,46,.08)}
+  .opt:disabled{opacity:.75;cursor:default}
+  .fb{margin-top:10px;font-size:15px;display:none;border-radius:8px;padding:8px 10px}
+  .fb.on{display:block}
+  .fb.hint{background:rgba(184,101,27,.10);border-left:4px solid var(--amber)}
+  .fb.solve{background:rgba(22,114,81,.10);border-left:4px solid var(--green)}
+  .fb .vq{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+  .fb .vq .vt{font-weight:600;margin-bottom:7px}
+  .wrapup{
+    margin-top:14px;background:rgba(22,114,81,.09);border-left:4px solid var(--green);
+    border-radius:10px;padding:10px 12px;font-size:16px;line-height:1.6;display:none
+  }
+  .wrapup.on{display:block}
+
+  .audit{margin-top:18px;background:var(--desk);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .audit h2{margin:0 0 6px;font-size:15px;font-weight:700;color:#5C6A72;letter-spacing:.5px}
+  .audit ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px}
+  .audit li::before{content:"○ ";color:#8A979E}
+  .audit li.ok::before{content:"● ";color:var(--green)}
+  .audit li.bad::before{content:"● ";color:var(--color,#B8352E)}
+  .stamp{font-weight:700}
+  .stamp.ok{color:var(--green)}
+  .stamp.fix{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="seal">见理</div>
+    <h1>余数不能丢</h1>
+    <span class="tag">四年级</span>
+    <span class="tag alt">数学</span>
+    <button class="speak" id="speakBtn" type="button" data-speak="#predictQ">读给我听</button>
+  </div>
+
+  <div class="problem"><span>题目</span>小丽算 135 ÷ 40 = 3，她算得对吗？</div>
+
+  <div class="predict">
+    <span class="k">先猜再探</span>
+    <span class="q" id="predictQ">135÷40 商是 3，够分吗？</span>
+    <div class="guesses" id="guesses"></div>
+    <div class="guessnote" id="guessNote"></div>
+  </div>
+
+  <div class="lab">
+    <div class="stage">
+      <div class="needguess" id="needGuess">先在上面点一个猜测，再到画布里验证。</div>
+      <svg id="cv" viewBox="0 0 840 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="135 粒米按每堆粒数分堆的演示">
+        <defs>
+          <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="3.5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <rect x="0" y="0" width="840" height="360" fill="#041B26"/>
+        <g id="scene"></g>
+      </svg>
+    </div>
+    <div class="console">
+      <div class="panel">
+        <h2>拖一拖，分一分</h2>
+        <div class="row">
+          <label for="sQ">商</label>
+          <input id="sQ" type="range" min="1" max="5" step="1" value="3">
+        </div>
+        <div class="ticks"><span>1</span><span>3</span><span>5</span></div>
+        <div class="row" style="margin-top:4px">
+          <label for="sD">一堆多少粒</label>
+          <input id="sD" type="range" min="20" max="50" step="5" value="40">
+        </div>
+        <div class="ticks"><span>20</span><span>35</span><span>50</span></div>
+        <div class="readout" id="readout">商 3　余 15　验算 3×40＋15＝135 ✓</div>
+        <button class="checkbtn" id="checkBtn" type="button">验一验</button>
+      </div>
+      <div class="panel">
+        <h2>什么是余数</h2>
+        <div class="termline">余数就是<b>没分完、剩下的那几粒</b>。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="quiz">
+    <h2>概念核验</h2>
+    <div class="qgrid" id="qgrid"></div>
+    <div class="wrapup" id="wrapup">余数要一起写出来：商 × 除数 ＋ 余数 ＝ 被除数，三样对得上，这个除法才算算对。</div>
+  </div>
+
+  <div class="audit">
+    <h2>页内自检 <span class="stamp" id="stamp">检测中…</span></h2>
+    <ul id="auditList"></ul>
+  </div>
+</div>
+
+<script>
+/* ===== 见理 · 四年级 · 余数不能丢（原型 E）===== */
+var TOTAL = 135, VW = 840, VH = 360, MAXQ = 5;
+var state = { q: 3, d: 40, guess: null, tries: [0, 0], checked: 'idle', busy: false };
+var cv = document.getElementById('cv');
+var NS = cv.namespaceURI;   /* 命名空间从页面里已有的 svg 元素取，文件里不写任何外部地址 */
+var scene = document.getElementById('scene');
+var refs = { piles: [], grains: [] };
+var CW = 0, CH = 0, animToken = 0;
+
+/* ---------- 小工具：建节点、写字、垫深色底板 ---------- */
+function svg(tag, attrs, parent){
+  var n = document.createElementNS(NS, tag), k;
+  for (k in attrs){ if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]); }
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function txt(parent, x, y, s, size, color, anchor, weight){
+  var t = svg('text', { x: x, y: y, 'font-size': size, fill: color, 'text-anchor': anchor || 'start', 'font-weight': weight || 600 }, parent);
+  t.textContent = s;
+  return t;
+}
+function textWidth(t, s, size){
+  var w = 0, i;
+  try { w = t.getComputedTextLength(); } catch (e){ w = 0; }
+  if (!w || !isFinite(w)){
+    w = 0;
+    for (i = 0; i < s.length; i++) w += (s.charCodeAt(i) > 127) ? size : size * 0.56;
+  }
+  return w;
+}
+function plate(parent, x, y, s, size, color, anchor){
+  var g = svg('g', {}, parent);
+  var t = txt(g, x, y, s, size, color, anchor);
+  var w = textWidth(t, s, size);
+  var rx = (anchor === 'middle') ? x - w / 2 - 8 : (anchor === 'end') ? x - w - 8 : x - 8;
+  var r = svg('rect', { x: rx, y: y - size * 0.98, width: w + 16, height: size * 1.56, rx: 7, fill: 'rgba(3,17,25,.94)', stroke: 'rgba(235,245,250,.18)', 'stroke-width': 1 }, g);
+  g.insertBefore(r, t);
+  return g;
+}
+function multiPlate(parent, x, y, parts, size){
+  var g = svg('g', {}, parent), full = '', i;
+  var t = svg('text', { x: x, y: y, 'font-size': size, 'font-weight': 600 }, g);
+  for (i = 0; i < parts.length; i++){
+    var sp = svg('tspan', { fill: parts[i].c }, t);
+    sp.textContent = parts[i].s;
+    full += parts[i].s;
+  }
+  var w = textWidth(t, full, size);
+  var r = svg('rect', { x: x - 10, y: y - size * 0.98, width: w + 20, height: size * 1.56, rx: 7, fill: 'rgba(3,17,25,.94)', stroke: 'rgba(235,245,250,.18)', 'stroke-width': 1 }, g);
+  g.insertBefore(r, t);
+  return g;
+}
+function jit(k){ var s = Math.sin(k * 12.9898) * 43758.5453; s = s - Math.floor(s); return (s - 0.5) * 3.2; }
+
+/* ---------- 唯一真理源：状态 → 数 ---------- */
+function stateMath(){
+  var d = state.d, q = state.q;
+  var fit = Math.floor(TOTAL / d);
+  var drawn = Math.min(q, fit);
+  return {
+    d: d, q: q, fit: fit, drawn: drawn,
+    rem: TOTAL - drawn * d,            /* 画出来的余粒数 */
+    over: q > fit,                     /* 这一堆装不下 */
+    trueRem: TOTAL - fit * d           /* 真正能分完时剩下的粒数 */
+  };
+}
+function readoutParts(m){
+  if (m.over){
+    return [
+      { s: '商 ' + m.q + ' ✕', c: '#F2746B' },
+      { s: '　余 ' + m.rem, c: '#F5B041' },
+      { s: '　验算 ' + m.q + '×' + m.d + '＋' + m.rem + '＝' + (m.q * m.d + m.rem) + ' ≠ 135 ✕', c: '#F2746B' }
+    ];
+  }
+  return [
+    { s: '商 ' + m.q, c: '#56CCF2' },
+    { s: '　余 ' + m.rem, c: '#F5B041' },
+    { s: '　验算 ' + m.q + '×' + m.d + '＋' + m.rem + '＝135 ✓', c: '#4ED49A' }
+  ];
+}
+function readoutText(m){
+  if (m.over){
+    return '商 ' + m.q + ' ✕　余 ' + m.rem + '　验算 ' + m.q + '×' + m.d + '＋' + m.rem + '＝' + (m.q * m.d + m.rem) + ' ≠ 135 ✕';
+  }
+  return '商 ' + m.q + '　余 ' + m.rem + '　验算 ' + m.q + '×' + m.d + '＋' + m.rem + '＝135 ✓';
+}
+function resultLines(m){
+  if (m.over){
+    return [
+      { s: (m.fit * m.d) + '＋' + m.trueRem + '＝135 ✓', c: '#4ED49A' },
+      { s: '商 ' + m.q + ' 装不下：' + (m.q * m.d) + '＞135 ✕', c: '#F2746B' }
+    ];
+  }
+  if (m.rem > 0){
+    return [
+      { s: (m.q * m.d) + '＋' + m.rem + '＝135 ✓', c: '#4ED49A' },
+      { s: '只写商 → ' + (m.q * m.d) + ' ≠ 135 ✕', c: '#F2746B' }
+    ];
+  }
+  return [
+    { s: (m.q * m.d) + '＋0＝135 ✓', c: '#4ED49A' },
+    { s: '只写商 → 135 ＝ 135 ✓，正好分完', c: '#4ED49A' }
+  ];
+}
+
+/* ---------- 版面：整堆与余粒的位置 ---------- */
+function pileLayout(m, mode){
+  var step = 11, padIn = 8, gap = (mode === 'idle') ? 14 : 6;
+  var cols = m.d / 5, rows = 5;
+  var w = cols * step + padIn * 2, h = rows * step + padIn * 2, top = 92;
+  var items = [], px = 24, i;
+  for (i = 0; i < m.drawn; i++){ items.push({ x: px, w: w, ghost: false }); px += w + gap; }
+  if (m.over) items.push({ x: px, w: w, ghost: true });
+  return { items: items, w: w, h: h, top: top, cols: cols };
+}
+function grainLayout(m, mode){
+  var bandTop = 182, items = [], j, step, cols, rows;
+  if (mode === 'idle'){
+    step = 9;
+    cols = Math.min(46, Math.max(Math.ceil(Math.sqrt(m.rem * 2.2)), Math.ceil(m.rem / 6)));
+    cols = Math.max(3, cols);
+    for (j = 0; j < m.rem; j++){
+      items.push({
+        x: 24 + (j % cols) * step + step / 2 + jit(j),
+        y: bandTop + Math.floor(j / cols) * step + step / 2 + jit(j + 77)
+      });
+    }
+    return { items: items, cols: cols, step: step, bandTop: bandTop, rows: Math.ceil(m.rem / cols) };
+  }
+  step = 12;
+  cols = Math.max(3, Math.min(20, Math.ceil(Math.sqrt(m.rem * 3))));
+  for (j = 0; j < m.rem; j++){
+    items.push({ x: 24 + (j % cols) * step + step / 2, y: bandTop + Math.floor(j / cols) * step + step / 2 });
+  }
+  return { items: items, cols: cols, step: step, bandTop: bandTop, rows: Math.ceil(m.rem / cols) };
+}
+
+/* ---------- 画机制，不画空框 ---------- */
+function drawScene(mode){
+  mode = mode || 'idle';
+  while (scene.firstChild) scene.removeChild(scene.firstChild);
+  refs = { piles: [], grains: [] };
+  var g = scene, m = stateMath(), i, j;
+
+  txt(g, 24, 32, '135 粒米 · 每 ' + m.d + ' 粒一堆', 26, '#EBF5FA');
+  txt(g, 24, 56, '商＝分出来的整堆数', 17, '#9FB3BD', 'start', 500);
+  if (m.fit > MAXQ){
+    txt(g, 816, 32, '每 ' + m.d + ' 粒其实能商 ' + m.fit + ' 堆（这里只调到 5）', 17, '#F5B041', 'end', 600);
+  }
+
+  var pl = pileLayout(m, mode);
+  for (i = 0; i < pl.items.length; i++){
+    var it = pl.items[i];
+    var pg = svg('g', { transform: 'translate(' + it.x + ',0)' }, g);
+    if (it.ghost){
+      svg('rect', { x: 0, y: pl.top, width: pl.w, height: pl.h, rx: 8, fill: 'rgba(242,116,107,.07)', stroke: '#F2746B', 'stroke-width': 2.4, 'stroke-dasharray': '7 6' }, pg);
+      var cx = pl.w / 2, cy = pl.top + pl.h / 2 - 12;
+      svg('line', { x1: cx - 13, y1: cy - 13, x2: cx + 13, y2: cy + 13, stroke: '#F2746B', 'stroke-width': 4, 'stroke-linecap': 'round' }, pg);
+      svg('line', { x1: cx - 13, y1: cy + 13, x2: cx + 13, y2: cy - 13, stroke: '#F2746B', 'stroke-width': 4, 'stroke-linecap': 'round' }, pg);
+      txt(pg, cx, pl.top + pl.h - 10, '装不下了', 16, '#F2746B', 'middle');
+      txt(pg, cx, pl.top - 10, '第 ' + (m.drawn + 1) + ' 堆', 17, '#F2746B', 'middle');
+      refs.piles.push({ node: pg, x0: it.x });
+    } else {
+      var active = (i === m.drawn - 1);
+      svg('rect', {
+        x: 0, y: pl.top, width: pl.w, height: pl.h, rx: 8,
+        fill: active ? 'rgba(86,204,242,.14)' : 'rgba(86,204,242,.06)',
+        stroke: '#56CCF2', 'stroke-width': active ? 3.2 : 1.8,
+        filter: active ? 'url(#glow)' : 'none'
+      }, pg);
+      for (j = 0; j < m.d; j++){
+        var gx = 8 + (j % pl.cols) * 11 + 5.5;
+        var gy = pl.top + 8 + Math.floor(j / pl.cols) * 11 + 5.5;
+        svg('ellipse', { cx: gx, cy: gy, rx: 4.4, ry: 2.7, fill: active ? '#56CCF2' : 'rgba(86,204,242,.55)', transform: 'rotate(-28 ' + gx + ' ' + gy + ')' }, pg);
+      }
+      txt(pg, pl.w / 2, pl.top - 10, '第 ' + (i + 1) + ' 堆', 17, active ? '#56CCF2' : '#9FB3BD', 'middle');
+      refs.piles.push({ node: pg, x0: it.x });
+    }
+  }
+
+  var gl = grainLayout(m, mode);
+  if (mode !== 'idle' && m.rem > 0){
+    var bw = gl.cols * gl.step, bh = gl.rows * gl.step;
+    svg('rect', { x: 18, y: gl.bandTop - 6, width: bw + 4, height: bh + 4, rx: 8, fill: 'rgba(245,176,65,.08)', stroke: '#F5B041', 'stroke-width': 1.6, 'stroke-dasharray': '6 5' }, g);
+  }
+  for (j = 0; j < gl.items.length; j++){
+    var gi = gl.items[j];
+    var gg = svg('g', { transform: 'translate(' + gi.x + ',' + gi.y + ')' }, g);
+    svg('ellipse', { cx: 0, cy: 0, rx: 3.7, ry: 2.4, fill: '#F5B041', opacity: 0.92, transform: 'rotate(-28)' }, gg);
+    refs.grains.push({ node: gg, x0: gi.x, y0: gi.y });
+  }
+
+  var labelY = gl.bandTop + gl.rows * gl.step + 24;
+  if (m.rem > 0){
+    plate(g, 24, labelY, '余下的 ' + m.rem + ' 粒', 20, '#F5B041', 'start');
+    if (m.rem >= m.d && !m.over){
+      plate(g, 816, labelY, '余数比一堆还大，还要再商', 19, '#F5B041', 'end');
+    }
+  } else {
+    plate(g, 24, labelY, '正好分完，没有剩下的', 20, '#4ED49A', 'start');
+  }
+
+  if (mode === 'idle'){
+    multiPlate(g, 24, 306, readoutParts(m), 24);
+  } else {
+    var lines = resultLines(m);
+    multiPlate(g, 24, 296, [{ s: lines[0].s, c: lines[0].c }], 24);
+    multiPlate(g, 24, 328, [{ s: lines[1].s, c: lines[1].c }], 24);
+  }
+}
+
+/* ---------- 画布自适应：容器一变就重算，画不变形 ---------- */
+function metrics(){
+  var cw = Math.round(cv.parentNode.clientWidth - 24);
+  if (!cw || cw < 80) cw = 700;
+  return { cw: cw, h: Math.round(cw * VH / VW) };
+}
+function sizeCanvas(){
+  var mt = metrics();
+  CW = mt.cw; CH = mt.h;
+  cv.setAttribute('width', CW);
+  cv.setAttribute('height', CH);
+  cv.style.width = '100%';
+  cv.style.height = CH + 'px';
+}
+function fitCanvas(){
+  var mt = metrics();
+  if (Math.round(mt.cw) === CW && Math.round(mt.h) === CH) return false;
+  sizeCanvas();
+  updateUI();
+  return true;
+}
+if (window.ResizeObserver){
+  var ro = new ResizeObserver(function(){ fitCanvas(); });
+  ro.observe(cv.parentNode);
+}
+function tween(dur, step, done, token){
+  var t0 = null;
+  function frame(ts){
+    if (token !== animToken) return;
+    if (t0 === null) t0 = ts;
+    var p = Math.min(1, (ts - t0) / dur);
+    var e = 1 - Math.pow(1 - p, 3);
+    step(e);
+    if (p < 1) requestAnimationFrame(frame);
+    else if (done) done();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 读数与交互 ---------- */
+function updateUI(){
+  var m = stateMath();
+  document.getElementById('readout').textContent = readoutText(m);
+  document.getElementById('sQ').value = state.q;
+  document.getElementById('sD').value = state.d;
+  drawScene(state.checked === 'done' ? 'done' : 'idle');
+}
+function setCheckLabel(){
+  document.getElementById('checkBtn').textContent = (state.checked === 'done') ? '再看一遍' : '验一验';
+}
+function runCheck(){
+  state.busy = true;
+  var btn = document.getElementById('checkBtn');
+  btn.disabled = true;
+  var m = stateMath();
+  var plDone = pileLayout(m, 'done'), glDone = grainLayout(m, 'done');
+  var myToken = ++animToken;
+  tween(560, function(e){
+    for (var i = 0; i < refs.piles.length && i < plDone.items.length; i++){
+      var p = refs.piles[i], tx = plDone.items[i].x;
+      p.node.setAttribute('transform', 'translate(' + (p.x0 + (tx - p.x0) * e) + ',0)');
+    }
+  }, function(){
+    tween(640, function(e){
+      for (var j = 0; j < refs.grains.length && j < glDone.items.length; j++){
+        var gr = refs.grains[j], t2 = glDone.items[j];
+        gr.node.setAttribute('transform', 'translate(' + (gr.x0 + (t2.x - gr.x0) * e) + ',' + (gr.y0 + (t2.y - gr.y0) * e) + ')');
+      }
+    }, function(){
+      state.busy = false;
+      btn.disabled = false;
+      state.checked = 'done';
+      setCheckLabel();
+      updateUI();
+    }, myToken);
+  }, myToken);
+}
+
+var GUESSES = [
+  { text: '够分，正好分 3 堆', note: '先记住这个想法。画布上散着没分完的那几粒，会给你答案。' },
+  { text: '不够分，还会剩下', note: '会剩多少？把一堆一堆数出来看看。' },
+  { text: '先看看再说', note: '动手分一分，商和余数自己会冒出来。' }
+];
+(function(){
+  var box = document.getElementById('guesses');
+  var note = document.getElementById('guessNote');
+  var need = document.getElementById('needGuess');
+  GUESSES.forEach(function(g, i){
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'guess'; b.textContent = g.text;
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', function(){
+      Array.prototype.forEach.call(box.children, function(c){ c.setAttribute('aria-pressed', 'false'); });
+      b.setAttribute('aria-pressed', 'true');
+      note.textContent = g.note; note.classList.add('on');
+      state.guess = i;
+      need.classList.add('off');
+    });
+    box.appendChild(b);
+  });
+})();
+
+document.getElementById('sQ').addEventListener('input', function(e){
+  state.q = Number(e.target.value);
+  state.checked = 'idle';
+  animToken++;
+  setCheckLabel();
+  updateUI();
+});
+document.getElementById('sD').addEventListener('input', function(e){
+  state.d = Number(e.target.value);
+  state.q = Math.min(Math.floor(TOTAL / state.d), MAXQ);
+  state.checked = 'idle';
+  animToken++;
+  setCheckLabel();
+  updateUI();
+});
+document.getElementById('checkBtn').addEventListener('click', function(){
+  if (state.busy) return;
+  if (state.checked === 'done'){
+    state.checked = 'idle';
+    setCheckLabel();
+    updateUI();
+    return;
+  }
+  runCheck();
+});
+
+/* ---------- 读给我听 ---------- */
+var speakBtn = document.getElementById('speakBtn');
+var canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+if (!canSpeak){
+  speakBtn.hidden = true;
+} else {
+  speakBtn.addEventListener('click', function(){
+    try {
+      window.speechSynthesis.cancel();
+      var node = document.querySelector(speakBtn.getAttribute('data-speak') || '#predictQ');
+      var text = node ? node.textContent.trim() : '';
+      if (!text) return;
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN'; u.rate = .92;
+      window.speechSynthesis.speak(u);
+    } catch (e){}
+  });
+}
+
+/* ---------- 两道核验题：第一次错给线索，第二次错给结论 + 解释 + 变式 ---------- */
+var QUESTIONS = [
+  {
+    stem: '397 ÷ 17 = 23，对吗？',
+    options: [ { t: '对', ok: false }, { t: '错', ok: true } ],
+    hint: '回到上面，看看没分完的那几粒。',
+    answer: '正确答案是「错」。',
+    explain: '397 ÷ 17 ＝ 23……6，商 23 后面还剩 6 粒没分完，余数 6 没有写出来。',
+    variant: {
+      stem: '12 ÷ 5 = 2，对吗？',
+      options: [ { t: '对', ok: false }, { t: '错', ok: true } ],
+      answer: '错 —— 12 ÷ 5 ＝ 2……2，还剩 2 粒没分完。'
+    }
+  },
+  {
+    stem: '494 ÷ 19 = 26，对吗？',
+    options: [ { t: '对', ok: true }, { t: '错', ok: false } ],
+    hint: '把商乘回除数，再加余数，看看是不是被除数。',
+    answer: '正确答案是「对」。',
+    explain: '26 × 19 ＝ 494，正好等于被除数，一粒不剩，余数可以写 0。',
+    variant: {
+      stem: '36 ÷ 8 = 4，对吗？',
+      options: [ { t: '对', ok: false }, { t: '错', ok: true } ],
+      answer: '错 —— 36 ÷ 8 ＝ 4……4，还剩 4 粒没分完。'
+    }
+  }
+];
+
+function lockCard(opts){
+  Array.prototype.forEach.call(opts.children, function(c){ c.disabled = true; });
+}
+function markRight(opts, q){
+  Array.prototype.forEach.call(opts.children, function(c, i){
+    if (q.options[i] && q.options[i].ok) c.classList.add('right');
+  });
+}
+function maybeWrapup(){
+  if (state.tries[0] >= 99 && state.tries[1] >= 99){
+    document.getElementById('wrapup').classList.add('on');
+  }
+}
+
+(function buildQuiz(){
+  var gridEl = document.getElementById('qgrid');
+  QUESTIONS.forEach(function(q, qi){
+    var card = document.createElement('div');
+    card.className = 'qcard';
+    card.innerHTML = '<div class="no">核验 0' + (qi + 1) + '</div><div class="stem"></div><div class="opts"></div><div class="fb"></div>';
+    card.querySelector('.stem').textContent = q.stem;
+    var opts = card.querySelector('.opts');
+    var fb = card.querySelector('.fb');
+
+    q.options.forEach(function(o){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt'; b.textContent = o.t;
+      b.addEventListener('click', function(){
+        if (state.tries[qi] >= 99) return;
+        if (o.ok){
+          b.classList.add('right');
+          lockCard(opts);
+          state.tries[qi] = 99;
+          fb.className = 'fb solve on';
+          fb.innerHTML = '<b>就是这个理。</b>' + q.explain;
+          maybeWrapup();
+        } else {
+          b.classList.add('wrong');
+          b.disabled = true;
+          state.tries[qi] += 1;
+          if (state.tries[qi] === 1){
+            fb.className = 'fb hint on';
+            fb.textContent = '再试一次：' + q.hint;
+          } else {
+            state.tries[qi] = 99;
+            lockCard(opts);
+            markRight(opts, q);
+            fb.className = 'fb solve on';
+            fb.innerHTML = '<b>' + q.answer + '</b>' + q.explain +
+              '<div class="vq"><div class="vt">换一题试试：</div><div class="vstem"></div><div class="vopts"></div></div>';
+            fb.querySelector('.vstem').textContent = q.variant.stem;
+            var vbox = fb.querySelector('.vopts');
+            vbox.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:7px';
+            q.variant.options.forEach(function(vo){
+              var vb = document.createElement('button');
+              vb.type = 'button'; vb.className = 'opt'; vb.style.flex = '1 1 110px';
+              vb.textContent = vo.t;
+              vb.addEventListener('click', function(){
+                if (vo.ok){
+                  vb.classList.add('right');
+                  Array.prototype.forEach.call(vbox.querySelectorAll('button'), function(x){ x.disabled = true; });
+                  var tip = document.createElement('div');
+                  tip.style.cssText = 'flex:1 1 100%;font-size:15px;color:#167251;font-weight:600';
+                  tip.textContent = q.variant.answer;
+                  vbox.appendChild(tip);
+                } else {
+                  vb.classList.add('wrong');
+                  vb.disabled = true;
+                }
+              });
+              vbox.appendChild(vb);
+            });
+            maybeWrapup();
+          }
+        }
+      });
+      opts.appendChild(b);
+    });
+    gridEl.appendChild(card);
+  });
+})();
+
+/* ---------- 页内自检六项 ---------- */
+var BANNED = [/[a-zA-Z]\s*[=＝]/, /设.{0,4}为/, /百分数|百分比|%/, /负数|－\d/, /S\s*=\s*[a-z]{1,2}\s*[×*]/i];
+function textOf(el){ return (el && el.textContent || '').replace(/\s+/g, ''); }
+
+function audit(){
+  var root = document.documentElement, results = [];
+  var cw = root.clientWidth;
+  var over = (root.scrollWidth - cw) > 1;
+  if (!over){
+    Array.prototype.forEach.call(document.querySelectorAll('.wrap *'), function(el){
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && (r.right > cw + 1 || r.left < -1)) over = true;
+    });
+  }
+  results.push({ id: 'overflow', label: '无横向溢出', ok: !over });
+
+  var bodyText = document.body.innerText || '';
+  results.push({ id: 'nan', label: '无空值', ok: !/NaN|undefined|null/.test(bodyText) });
+
+  var stems = document.querySelectorAll('.stem, #predictQ'), longStem = false;
+  Array.prototype.forEach.call(stems, function(s){ if (textOf(s).length > 15) longStem = true; });
+  results.push({ id: 'stem', label: '题干够短', ok: !longStem });
+
+  var banned = BANNED.some(function(re){ return re.test(bodyText); });
+  results.push({ id: 'scope', label: '不超纲', ok: !banned });
+
+  var unclickable = false;
+  Array.prototype.forEach.call(document.querySelectorAll('button'), function(b){
+    if (b.offsetParent === null) return;
+    var r = b.getBoundingClientRect();
+    if (r.height < 43.5 || getComputedStyle(b).pointerEvents === 'none') unclickable = true;
+  });
+  results.push({ id: 'tap', label: '都能点', ok: !unclickable });
+
+  var stage = document.querySelector('.stage').getBoundingClientRect(), overlap = false;
+  [document.querySelector('.console'), document.querySelector('.quiz')].forEach(function(el){
+    if (!el) return;
+    var r = el.getBoundingClientRect();
+    if (!(r.left >= stage.right - 1 || r.right <= stage.left + 1 || r.top >= stage.bottom - 1 || r.bottom <= stage.top + 1)) overlap = true;
+  });
+  var cvEl = document.querySelector('#cv'), squashed = false;
+  if (cvEl){
+    var vb = cvEl.viewBox && cvEl.viewBox.baseVal;
+    var ir = (vb && vb.width && vb.height) ? vb.width / vb.height : 0;
+    var cr = cvEl.getBoundingClientRect();
+    if (ir && cr.width > 0 && cr.height > 0){
+      var da = cr.width / cr.height;
+      if (Math.abs(ir - da) / da > 0.02) squashed = true;
+    }
+  }
+  results.push({ id: 'layout', label: '不压字 · 画不变形', ok: !overlap && !squashed });
+  return results;
+}
+
+function autofix(){
+  var root = document.documentElement, fixed = false;
+  if (root.scrollWidth - root.clientWidth > 1){
+    document.body.style.overflowX = 'hidden';
+    document.querySelectorAll('.lab,.qgrid,.guesses').forEach(function(el){ el.style.flexWrap = 'wrap'; });
+    document.querySelectorAll('.console,.qcard').forEach(function(el){ el.style.minWidth = '0'; });
+    if (root.scrollWidth - root.clientWidth > 1){
+      document.querySelectorAll('.console,.qcard,.stage').forEach(function(el){
+        el.style.width = '100%'; el.style.flex = '1 1 100%';
+      });
+    }
+    fixed = true;
+  }
+  document.querySelectorAll('button').forEach(function(b){
+    if (b.offsetParent !== null && b.getBoundingClientRect().height < 43.5){
+      b.style.minHeight = '44px'; fixed = true;
+    }
+  });
+  return fixed;
+}
+
+function showAudit(list){
+  var ul = document.getElementById('auditList');
+  var stamp = document.getElementById('stamp');
+  ul.innerHTML = '';
+  var allOk = true;
+  list.forEach(function(r){
+    var li = document.createElement('li');
+    li.textContent = r.label;
+    if (r.ok) li.className = 'ok';
+    else { li.className = 'bad'; allOk = false; li.textContent = r.label + '（已修正一次）'; }
+    ul.appendChild(li);
+  });
+  stamp.textContent = allOk ? '自检通过' : '已修正，仍有一项需看一眼';
+  stamp.className = 'stamp ' + (allOk ? 'ok' : 'fix');
+}
+
+window.addEventListener('load', function(){
+  sizeCanvas();
+  updateUI();
+  /* 等滚动条出现、容器宽度稳定后再自检，否则会把"还没定尺"误判成不合格 */
+  setTimeout(function(){
+    fitCanvas();
+    var first = audit();
+    if (first.some(function(r){ return !r.ok; })){
+      autofix();
+      sizeCanvas();
+      updateUI();
+      setTimeout(function(){ showAudit(audit()); }, 60);
+    } else {
+      showAudit(first);
+    }
+  }, 120);
+});
+
+var rt;
+window.addEventListener('resize', function(){
+  clearTimeout(rt);
+  rt = setTimeout(function(){ fitCanvas(); }, 150);
+});
+</script>
+</body>
+</html>

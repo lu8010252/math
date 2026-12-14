@@ -53,6 +53,7 @@ from fastapi.staticfiles import StaticFiles
 BASE = Path(__file__).resolve().parent
 WEB_DIR = BASE / "web"
 PAGES_DIR = BASE / "pages"
+LABS_DIR = BASE / "labs"          # 见理互动实验（单文件 HTML，挂在错题本里）
 QUESTIONS_DIR = BASE / "questions"
 DATA_DIR = Path(os.environ.get("APP_DATA_DIR", str(BASE / "data")))
 DB_PATH = DATA_DIR / "math.db"
@@ -351,6 +352,7 @@ def all_question_index():
         return _QINDEX_CACHE["items"], _QINDEX_CACHE["texts"]
     idx = {}
     texts = {}
+    labs = lab_index()
     if QUESTIONS_DIR.is_dir():
         for f in sorted(QUESTIONS_DIR.glob("*.json")):
             try:
@@ -372,6 +374,7 @@ def all_question_index():
                             "opts": it.get("opts"),
                             "sol": it.get("sol"),
                             "kp": it.get("kp"),
+                            "lab": match_lab(labs, it.get("q")),
                             "lv": it.get("lv"),
                             "uid": u.get("id"),
                             "unitName": u.get("name"),
@@ -404,6 +407,7 @@ def normalize_wrong(state):
     if not wrong:
         return False
     items, texts = all_question_index()
+    labs = lab_index()
     changed = False
     for key, rec in wrong.items():
         if not isinstance(rec, dict):
@@ -418,7 +422,12 @@ def normalize_wrong(state):
             live = texts[qkey]               # 同一道题挪了位置
             moved = True
         if live is None:
-            # 这道题在题库里找不到了：只留题面备查，答案键不再采用
+            # 这道题在题库里找不到了：只留题面备查，答案键不再采用。
+            # 但仍按题干找实验：题没了，动手练这个机制的路子不能断。
+            lab = match_lab(labs, rec.get("q"))
+            if rec.get("lab") != lab:
+                rec["lab"] = lab
+                changed = True
             if not rec.get("gone"):
                 rec["gone"] = True
                 changed = True
@@ -432,7 +441,7 @@ def normalize_wrong(state):
             or json.dumps(rec.get("opts"), ensure_ascii=False) != json.dumps(live.get("opts"), ensure_ascii=False)
             or str(rec.get("type") or "") != str(live.get("type") or "")
         )
-        for field in ("q", "a", "type", "opts", "sol"):
+        for field in ("q", "a", "type", "opts", "sol", "lab"):
             val = live.get(field)
             if rec.get(field) != val:
                 rec[field] = val
@@ -519,10 +528,87 @@ def load_questions(grade="4"):
             "grade": grade_of(grade),
             "grade_name": GRADE_NAMES[grade_of(grade)],
             "per_unit": limit,
+            "labs": available_labs(),
         },
         "books": books,
         "kp_names": kp_names,
     }
+
+
+_LAB_CACHE = {"stamp": None, "labs": {}}
+
+
+def _labs_stamp():
+    parts = []
+    if LABS_DIR.is_dir():
+        for f in sorted(LABS_DIR.glob("*.html")):
+            try:
+                st = f.stat()
+                parts.append((f.name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                parts.append((f.name, 0, 0))
+    return tuple(parts)
+
+
+def _read_seeli_meta(path):
+    """从成品课 HTML 里取出 seeli-meta JSON。"""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    m = re.search(r'<script[^>]*id="seeli-meta"[^>]*>(.*?)</script>', text, re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(1).strip())
+    except Exception:
+        return None
+
+
+def lab_index():
+    """已发布的见理实验：id -> {id, title, covers, file}。
+
+    每门实验在 meta 里用 covers 声明它覆盖哪些题（按题干片段匹配），
+    所以题库换版、题目搬家之后，靠题干照样能把题目和实验对上；
+    连已经从题库移除的旧题（错题本里的老副本）也能找到对应实验。
+    """
+    stamp = _labs_stamp()
+    if _LAB_CACHE["stamp"] == stamp:
+        return _LAB_CACHE["labs"]
+    labs = {}
+    if LABS_DIR.is_dir():
+        for f in sorted(LABS_DIR.glob("*.html")):
+            meta = _read_seeli_meta(f)
+            if not meta or not meta.get("id"):
+                continue
+            labs[str(meta["id"])] = {
+                "id": str(meta["id"]),
+                "title": str(meta.get("title") or meta["id"]),
+                "covers": [str(c) for c in (meta.get("covers") or []) if str(c).strip()],
+                "file": f.name,
+            }
+    _LAB_CACHE["stamp"] = stamp
+    _LAB_CACHE["labs"] = labs
+    return labs
+
+
+def match_lab(labs, q):
+    """按题干片段找出这道题对应的见理实验 id。"""
+    text = str(q or "")
+    if not text:
+        return None
+    for lab in labs.values():
+        for c in lab["covers"]:
+            if c in text:
+                return lab["id"]
+    return None
+
+
+def available_labs():
+    """给前端的可用实验清单（前端只在实验确实存在时才显示按钮）。"""
+    labs = lab_index()
+    return [{"id": l["id"], "title": l["title"]} for _k, l in sorted(labs.items())]
 
 
 def all_items():
@@ -1268,6 +1354,8 @@ if WEB_DIR.is_dir():
     app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")
 if PAGES_DIR.is_dir():
     app.mount("/pages", StaticFiles(directory=str(PAGES_DIR)), name="pages")
+if LABS_DIR.is_dir():
+    app.mount("/labs", StaticFiles(directory=str(LABS_DIR)), name="labs")
 
 
 @app.get("/")

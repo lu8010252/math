@@ -372,10 +372,22 @@ body.no-scroll{overflow:hidden}
   background:#16302c;color:#fff;padding:11px 20px;border-radius:999px;z-index:90;font-size:.92em;
   box-shadow:var(--sh);max-width:88vw;text-align:center}
 [hidden]{display:none !important}
+
+/* 见理实验弹层：错题本里点「动手拆一拆」，整屏打开单文件实验 */
+.labbox{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;background:#080d14}
+.lab-frame{flex:1 1 auto;width:100%;border:0;background:#F6F4EE}
 </style>
 </head>
 <body>
 <div class="app" id="app"></div>
+
+<div class="labbox" id="labbox" hidden>
+  <div class="v-top">
+    <div class="v-title" id="labTitle">动手拆一拆</div>
+    <div class="v-tools"><button class="v-btn" data-act="lab-close">关闭</button></div>
+  </div>
+  <iframe class="lab-frame" id="labFrame" title="见理实验" src="about:blank"></iframe>
+</div>
 
 <div class="viewer" id="viewer" hidden>
   <div class="v-top">
@@ -686,6 +698,7 @@ function addWrong(item, uid) {
   S.wrong[key] = Object.assign({}, old, {
     id: item.id, uid: uid, q: item.q, a: item.a, type: item.type,
     opts: item.opts || old.opts || null, sol: item.sol, kp: item.kp,
+    lab: item.lab || null,
     times: (old.times || 0) + 1, fixed: false, gone: false, updated: false, ts: Date.now()
   });
 }
@@ -702,6 +715,29 @@ function wrongAnswer(w) {
   if (w.type === "choice") return (w.opts || [])[w.a] || "";
   return w.a == null ? "" : String(w.a);
 }
+/* ---------------- 见理实验 ---------------- */
+function labOf(w) {
+  if (!w || !w.lab) return null;
+  const list = (DB && DB.meta && DB.meta.labs) || [];
+  for (const l of list) { if (l.id === w.lab) return l; }
+  return null;
+}
+function openLab(id, title) {
+  const frame = $("#labFrame"), box = $("#labbox");
+  if (!frame || !box) return;
+  frame.src = "/labs/" + encodeURIComponent(id) + ".html";
+  const t = $("#labTitle");
+  if (t) t.textContent = "动手拆一拆 · " + (title || "");
+  box.hidden = false;
+  document.body.classList.add("no-scroll");
+}
+function closeLab() {
+  const box = $("#labbox"), frame = $("#labFrame");
+  if (box) box.hidden = true;
+  if (frame) frame.src = "about:blank";
+  document.body.classList.remove("no-scroll");
+}
+
 /* 题库已移除的错题别让孩子卡在死路上：找一道同一知识点的现行题顶上 */
 function substituteFor(w) {
   if (!DB || !w || !w.kp) return null;
@@ -1146,7 +1182,10 @@ function viewResult() {
       if (!w) return;
       h += '<div class="wrong-item"><div class="wrong-q">' + esc(w.q) + '</div>' +
         '<div class="wrong-a">' + (w.gone ? '题目已从题库移除' : '正确答案：' + esc(wrongAnswer(w))) + '</div>' +
-        (w.gone ? '' : '<div class="row" style="margin-top:8px"><button class="btn btn-sm" data-act="redo-one" data-id="' + esc(id) + '">重做这题</button></div>') + '</div>';
+        '<div class="row" style="margin-top:8px">' +
+        (w.gone ? '' : '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(id) + '">重做这题</button>') +
+        (labOf(w) ? '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(id) + '">动手拆一拆</button>' : '') +
+        '</div></div>';
     });
     h += "</div>";
   }
@@ -1196,6 +1235,9 @@ function viewWrong() {
     } else {
       h += '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(w.id) + '">重做</button>' +
         '<button class="btn btn-sm" data-act="reveal-wrong" data-id="' + esc(w.id) + '">看解析</button>';
+    }
+    if (labOf(w)) {
+      h += '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(w.id) + '">动手拆一拆</button>';
     }
     h += '<button class="btn btn-sm btn-danger" data-act="drop-wrong" data-id="' + esc(w.id) + '">移除</button>' +
       '</div>' +
@@ -2346,6 +2388,13 @@ document.addEventListener("click", ev => {
     startQuiz(items[0].uid || "", items, "错题重做", "wrong");
     return;
   }
+  if (act === "lab-open") {
+    const lab = labOf(S.wrong[t.dataset.id]);
+    if (!lab) { toast("这个实验还没发布"); return; }
+    openLab(lab.id, lab.title);
+    return;
+  }
+  if (act === "lab-close") { closeLab(); return; }
   if (act === "sub-wrong") {
     const w = S.wrong[t.dataset.id];
     if (!w) return;
@@ -2693,6 +2742,7 @@ document.addEventListener("keydown", e => {
     const st = quiz.items[quiz.idx].st;
     if (!st.done) { e.preventDefault(); submitAnswer(); }
   }
+  if (e.key === "Escape" && !$("#labbox").hidden) { closeLab(); return; }
   if (e.key === "Escape" && !$("#viewer").hidden) closeViewer();
 });
 

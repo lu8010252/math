@@ -38,6 +38,8 @@ jobs:
           python _check_decimal.py
           # 生成器重跑结果必须和仓库里的题库一致，防止"改了生成器没重跑"
           python _check_repro.py
+          # 见理实验必须自洽合规、且和题库对得上
+          python _check_labs.py
 
       - name: 准备 QEMU（支持 arm64 模拟）
         uses: docker/setup-qemu-action@v3
