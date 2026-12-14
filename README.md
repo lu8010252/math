@@ -66,7 +66,7 @@ Windows 也可以直接双击 `启动本机服务.bat`。
 
 ## Docker 运行（推荐）
 
-镜像已构建好并推到 GHCR（`ghcr.io/lu8010252/mash`，**amd64 + arm64 双架构**），
+镜像已构建好并推到 GHCR（`ghcr.io/lu8010252/math`，**amd64 + arm64 双架构**），
 服务器能拉到镜像就能直接跑，不用在服务器上编译：
 
 ```bash
@@ -80,7 +80,10 @@ Compose 会把 `pages/`、`data/`、`questions/` 挂载进容器：
 - `./data:/app/data` —— 数据库（账号、进度、错题本都在这里，升级容器不会丢，务必备份）
 - `./questions:/app/questions:ro` —— 题库（镜像里也内置了一份，挂了本地目录就以本地为准）
 
-> ⚠️ 镜像名必须是 `ghcr.io/lu8010252/mash:latest`。
+> ⚠️ 镜像名必须是 `ghcr.io/lu8010252/math:latest`。
+> 镜像名跟着仓库名走：GitHub 仓库改名后，GHCR 里的包名**不会**自动跟着改，
+> 面板会按旧名字去拉，报 `pull access denied ... repository does not exist`。
+> 仓库改名后记得同步改这里的 image，并让工作流重新推一次新名字的镜像。
 > 早先写成本地构建标签（`sishu-math-app:unit01`）的话，面板更新时会拿着这个名字去仓库拉，
 > 任何仓库里都没有这个名字，会直接报 `pull access denied ... repository does not exist`，
 > 跟服务器在不在韩国、是不是 arm 都没关系。
@@ -88,7 +91,7 @@ Compose 会把 `pages/`、`data/`、`questions/` 挂载进容器：
 确认拉到的镜像架构对不对：
 
 ```bash
-docker image inspect ghcr.io/lu8010252/mash:latest --format '{{.Architecture}}'   # arm64 或 amd64
+docker image inspect ghcr.io/lu8010252/math:latest --format '{{.Architecture}}'   # arm64 或 amd64
 ```
 
 ### 想在服务器上自己编译
@@ -146,11 +149,11 @@ docker compose up -d
 
 仓库内置 GitHub Actions 工作流 `.github/workflows/docker.yml`：
 每次 push 到 `main` 自动用 buildx 构建 **linux/amd64 与 linux/arm64** 双架构镜像，
-推送到 GHCR（`ghcr.io/lu8010252/mash:latest` 与 `:sha` 两个 tag），
+推送到 GHCR（`ghcr.io/lu8010252/math:latest` 与 `:sha` 两个 tag），
 云服务器或家里机顶盒可以直接拉取：
 
 ```bash
-docker pull ghcr.io/lu8010252/mash:latest
+docker pull ghcr.io/lu8010252/math:latest
 ```
 
 ## 重新生成题库

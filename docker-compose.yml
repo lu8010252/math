@@ -4,7 +4,7 @@ services:
     # 面板更新/创建编排时会先拉取这个镜像。
     # 注意：image 必须是仓库里的真实地址，不能写成自己起的本地构建标签，
     # 那种名字在任何镜像仓库里都不存在，一拉就报 pull access denied。
-    image: ghcr.io/lu8010252/mash:latest
+    image: ghcr.io/lu8010252/math:latest
     build:
       context: .
       dockerfile: Dockerfile
