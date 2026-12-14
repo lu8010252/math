@@ -686,7 +686,7 @@ function addWrong(item, uid) {
   S.wrong[key] = Object.assign({}, old, {
     id: item.id, uid: uid, q: item.q, a: item.a, type: item.type,
     opts: item.opts || old.opts || null, sol: item.sol, kp: item.kp,
-    times: (old.times || 0) + 1, fixed: false, ts: Date.now()
+    times: (old.times || 0) + 1, fixed: false, gone: false, updated: false, ts: Date.now()
   });
 }
 function fixWrong(id) {
@@ -695,6 +695,27 @@ function fixWrong(id) {
 function wrongList(filterFixed) {
   return Object.keys(S.wrong).map(k => S.wrong[k]).filter(w => filterFixed ? !w.fixed : true)
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+}
+/* 错题记录里的"正确答案"：选择题按选项序号取；题库已移除的记录一律不显示 */
+function wrongAnswer(w) {
+  if (!w || w.gone) return "";
+  if (w.type === "choice") return (w.opts || [])[w.a] || "";
+  return w.a == null ? "" : String(w.a);
+}
+/* 题库已移除的错题别让孩子卡在死路上：找一道同一知识点的现行题顶上 */
+function substituteFor(w) {
+  if (!DB || !w || !w.kp) return null;
+  const used = new Set(Object.keys(S.wrong));
+  const pools = [[], []];
+  for (const b of DB.books || []) {
+    for (const u of b.units || []) {
+      for (const it of u.items || []) {
+        if (it.kp !== w.kp || used.has(it.id)) continue;
+        pools[it.type === w.type ? 0 : 1].push(Object.assign({}, it, { uid: u.id }));
+      }
+    }
+  }
+  return pools[0].length ? pools[0][0] : (pools[1].length ? pools[1][0] : null);
 }
 
 /* ---------------- 主题与头像 ---------------- */
@@ -1124,8 +1145,8 @@ function viewResult() {
       const w = S.wrong[id];
       if (!w) return;
       h += '<div class="wrong-item"><div class="wrong-q">' + esc(w.q) + '</div>' +
-        '<div class="wrong-a">正确答案：' + esc(w.type === "choice" ? (w.opts || [])[w.a] : w.a) + '</div>' +
-        '<div class="row" style="margin-top:8px"><button class="btn btn-sm" data-act="redo-one" data-id="' + esc(id) + '">重做这题</button></div></div>';
+        '<div class="wrong-a">' + (w.gone ? '题目已从题库移除' : '正确答案：' + esc(wrongAnswer(w))) + '</div>' +
+        (w.gone ? '' : '<div class="row" style="margin-top:8px"><button class="btn btn-sm" data-act="redo-one" data-id="' + esc(id) + '">重做这题</button></div>') + '</div>';
     });
     h += "</div>";
   }
@@ -1136,6 +1157,7 @@ function viewResult() {
 /* ---------------- 错题本 ---------------- */
 function viewWrong() {
   const list = wrongList(false);
+  const goneCount = list.filter(w => w.gone).length;
   let h = '<div class="topbar">' +
     '<button class="btn btn-ghost" data-act="back">‹ 返回</button>' +
     '<div class="topbar-t">错题本</div><div class="topbar-r">' + list.length + ' 题</div></div>';
@@ -1146,19 +1168,38 @@ function viewWrong() {
     '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
     '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
     '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，订正后自动标记。</div></div>';
+  if (goneCount) {
+    h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
+      '<div class="u-meta">其中 ' + goneCount + ' 道题的题目已从题库移除。旧答案不可信，留着只会把孩子再错一次，所以只能移除、不能重做。</div></div>';
+  }
   list.forEach(w => {
     const u = unitById(w.uid);
+    const gone = !!w.gone;
     h += '<div class="wrong-item card" style="margin-bottom:10px">' +
       '<div class="u-meta">' + esc(u ? u.name : (w.uid || "")) + ' · ' + esc(w.kp || "") + '</div>' +
-      '<div class="wrong-q" style="margin-top:4px">' + esc(w.q) + '</div>' +
-      '<div class="wrong-a">正确答案：' + esc(w.type === "choice" ? ((w.opts || [])[w.a] || "") : w.a) +
-      '（已错 ' + (w.times || 1) + ' 次' + (w.fixed ? "，已订正" : "") + '）</div>' +
-      '<div class="row" style="margin-top:8px">' +
-        '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(w.id) + '">重做</button>' +
-        '<button class="btn btn-sm" data-act="reveal-wrong" data-id="' + esc(w.id) + '">看解析</button>' +
-        '<button class="btn btn-sm btn-danger" data-act="drop-wrong" data-id="' + esc(w.id) + '">移除</button>' +
+      '<div class="wrong-q" style="margin-top:4px">' + esc(w.q) + '</div>';
+    if (gone) {
+      h += '<div class="wrong-a" style="color:var(--muted)">题目已从题库移除，答案与解析无法确认</div>';
+    } else {
+      h += '<div class="wrong-a">正确答案：' + esc(wrongAnswer(w)) +
+        '（已错 ' + (w.times || 1) + ' 次' + (w.fixed ? "，已订正" : "") + '）</div>';
+      if (w.updated) {
+        h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
+      }
+    }
+    h += '<div class="row" style="margin-top:8px">';
+    if (gone) {
+      // 题没了也不能让孩子卡住：给一道同一知识点的现行题顶上
+      if (substituteFor(w)) {
+        h += '<button class="btn btn-sm" data-act="sub-wrong" data-id="' + esc(w.id) + '">换一题练练（同一知识点）</button>';
+      }
+    } else {
+      h += '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(w.id) + '">重做</button>' +
+        '<button class="btn btn-sm" data-act="reveal-wrong" data-id="' + esc(w.id) + '">看解析</button>';
+    }
+    h += '<button class="btn btn-sm btn-danger" data-act="drop-wrong" data-id="' + esc(w.id) + '">移除</button>' +
       '</div>' +
-      (w._show ? '<div class="sol">' + esc(w.sol || "") + '</div>' : '') +
+      (!gone && w._show ? '<div class="sol">' + esc(w.sol || "") + '</div>' : '') +
       '</div>';
   });
   return h;
@@ -2294,13 +2335,28 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "redo-all") {
-    const items = wrongList(false).map(w => findItem(w.id)).filter(Boolean);
-    if (items.length) startQuiz(items[0].uid || "", items, "错题重做", "wrong");
+    const all = wrongList(false);
+    const items = all.map(w => findItem(w.id)).filter(Boolean);
+    const goneCount = all.filter(w => w.gone).length;
+    if (!items.length) {
+      toast(goneCount ? "错题本里的题都已从题库移除，无法重做" : "没有可重做的题");
+      return;
+    }
+    if (goneCount) toast("已跳过 " + goneCount + " 道已从题库移除的题");
+    startQuiz(items[0].uid || "", items, "错题重做", "wrong");
+    return;
+  }
+  if (act === "sub-wrong") {
+    const w = S.wrong[t.dataset.id];
+    if (!w) return;
+    const sub = substituteFor(w);
+    if (!sub) { toast("暂时没有同一知识点的题可以练"); return; }
+    startQuiz(sub.uid, [sub], "换一题练练", "random");
     return;
   }
   if (act === "reveal-wrong") {
     const w = S.wrong[t.dataset.id];
-    if (w) { w._show = !w._show; render(); }
+    if (w && !w.gone) { w._show = !w._show; render(); }
     return;
   }
   if (act === "drop-wrong") {
@@ -2618,14 +2674,19 @@ async function loadKids() {
 }
 function findItem(id) {
   if (!DB) return null;
+  const w = S.wrong[id];
+  // 题库已移除的题不再回退到旧副本：旧副本的答案键不可信，重做只会再错一次
+  if (w && w.gone) return null;
+  // 错题记录可能指向题库里的另一个位置（题库换版后题目会搬家），按 live 找现行题目
+  const liveId = (w && w.live) ? w.live : id;
   for (const b of DB.books) {
     for (const u of b.units || []) {
-      const it = (u.items || []).find(x => x.id === id);
+      const it = (u.items || []).find(x => x.id === liveId);
       if (it) return Object.assign({}, it, { uid: u.id });
     }
   }
-  const w = S.wrong[id];
-  return w ? { id: w.id, q: w.q, a: w.a, type: w.type, opts: w.opts, sol: w.sol, hint: "", hint2: "", kp: w.kp } : null;
+  if (w) return { id: w.id, q: w.q, a: w.a, type: w.type, opts: w.opts, sol: w.sol, hint: "", hint2: "", kp: w.kp };
+  return null;
 }
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && quiz && current().page === "quiz") {

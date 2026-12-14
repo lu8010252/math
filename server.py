@@ -37,6 +37,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -303,6 +304,159 @@ def write_state(user, state):
         )
         conn.commit()
     return ts
+
+
+# ------------------------------------------------------------------ 全库题目索引
+# 错题本里存的是"当时那道题"的完整副本（题干 / 答案键 / 解析）。
+# 题库一更新，这份副本就变成孤儿记录，答案键甚至可能是错的
+# （历史上 135 ÷ 40 = 3 那道判断题，副本里存的答案键是"正确"）。
+# 所以错题记录的信任源只能是现行题库：服务端按 id 找回现行题目并覆盖副本。
+#
+# 还要多认一层：题库是固定种子生成的，生成器一改，整批题目的内容会在 id 之间搬家
+# （id 没变、题面换了位）。所以除了按 id 找，还要按题干找：
+# 同一道题挪了位置，就把错题记录指到它的新位置，孩子的错题记录才留得住。
+_QINDEX_CACHE = {"stamp": None, "items": {}, "texts": {}}
+
+
+def _qkey(q):
+    """题干归一化：去掉空白后作为匹配键。"""
+    return re.sub(r"\s+", "", str(q or ""))
+
+
+def _questions_stamp():
+    """题库文件指纹（文件名 + 修改时间 + 大小），用来判断索引缓存是否过期。"""
+    parts = []
+    if QUESTIONS_DIR.is_dir():
+        for f in sorted(QUESTIONS_DIR.glob("*.json")):
+            try:
+                st = f.stat()
+                parts.append((f.name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                parts.append((f.name, 0, 0))
+    return tuple(parts)
+
+
+def all_question_index():
+    """全库题目索引。
+
+    返回 (items, texts)：
+      items: id -> 现行题目
+      texts: 题干匹配键 -> 现行题目（同一道题换了位置时靠它找回）
+
+    不按年级分档、不按难度筛选，覆盖 questions/ 下所有题目的当前版本。
+    用于把错题本里的历史副本按现行题库归一化。
+    """
+    stamp = _questions_stamp()
+    if _QINDEX_CACHE["stamp"] == stamp:
+        return _QINDEX_CACHE["items"], _QINDEX_CACHE["texts"]
+    idx = {}
+    texts = {}
+    if QUESTIONS_DIR.is_dir():
+        for f in sorted(QUESTIONS_DIR.glob("*.json")):
+            try:
+                with open(f, encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except Exception:
+                continue
+            for b in data.get("books", []):
+                for u in b.get("units", []):
+                    for it in u.get("items", []):
+                        iid = it.get("id")
+                        if not iid or iid in idx:
+                            continue
+                        rec = {
+                            "id": iid,
+                            "q": it.get("q"),
+                            "a": it.get("a"),
+                            "type": it.get("type"),
+                            "opts": it.get("opts"),
+                            "sol": it.get("sol"),
+                            "kp": it.get("kp"),
+                            "lv": it.get("lv"),
+                            "uid": u.get("id"),
+                            "unitName": u.get("name"),
+                        }
+                        idx[iid] = rec
+                        k = _qkey(rec["q"])
+                        if k and k not in texts:
+                            texts[k] = rec
+    _QINDEX_CACHE["stamp"] = stamp
+    _QINDEX_CACHE["items"] = idx
+    _QINDEX_CACHE["texts"] = texts
+    return idx, texts
+
+
+def normalize_wrong(state):
+    """按现行题库归一化错题记录。
+
+    · 同一道题还在题库里（id 对得上，或按题干能找回）：
+      用现行题目覆盖副本（题干 / 答案键 / 选项 / 解析 / 知识点），
+      并在 rec["live"] 里记下它在题库中的当前位置；
+      题干或答案与旧副本不一致时标记 updated=True，前端提示"题目已更新"。
+    · 这道题已经不在题库里了：标记 gone=True，前端不再显示旧答案，
+      也不允许重做 —— 旧副本的答案键不可信，留着只会把孩子再错一次。
+
+    记录本身的键（id）不动，避免多端合并时多出一条记录；位置变化记在 live 里。
+
+    返回 True 表示记录发生了变化（调用方据此决定要不要落库）。
+    """
+    wrong = (state or {}).get("wrong") or {}
+    if not wrong:
+        return False
+    items, texts = all_question_index()
+    changed = False
+    for key, rec in wrong.items():
+        if not isinstance(rec, dict):
+            continue
+        qkey = _qkey(rec.get("q"))
+        cur = items.get(rec.get("id") or key)
+        live = None
+        moved = False
+        if cur and _qkey(cur.get("q")) == qkey:
+            live = cur                       # 同一道题还在原来的位置
+        elif qkey and qkey in texts:
+            live = texts[qkey]               # 同一道题挪了位置
+            moved = True
+        if live is None:
+            # 这道题在题库里找不到了：只留题面备查，答案键不再采用
+            if not rec.get("gone"):
+                rec["gone"] = True
+                changed = True
+            if rec.pop("live", None) is not None:
+                changed = True
+            continue
+        diff = (
+            str(rec.get("q") or "") != str(live.get("q") or "")
+            or json.dumps(rec.get("a"), ensure_ascii=False) != json.dumps(live.get("a"), ensure_ascii=False)
+            or str(rec.get("sol") or "") != str(live.get("sol") or "")
+            or json.dumps(rec.get("opts"), ensure_ascii=False) != json.dumps(live.get("opts"), ensure_ascii=False)
+            or str(rec.get("type") or "") != str(live.get("type") or "")
+        )
+        for field in ("q", "a", "type", "opts", "sol"):
+            val = live.get(field)
+            if rec.get(field) != val:
+                rec[field] = val
+                changed = True
+        if live.get("kp") is not None and rec.get("kp") != live.get("kp"):
+            rec["kp"] = live.get("kp")
+            changed = True
+        if rec.get("live") != live.get("id"):
+            rec["live"] = live.get("id")
+            changed = True
+        if rec.get("gone"):
+            rec["gone"] = False
+            changed = True
+        # updated 标记一旦置上就保留到这题被订正为止，避免"改好了但徽章立刻消失"
+        if diff or moved:
+            rec["updated"] = True
+            changed = True
+        elif rec.get("updated") and rec.get("fixed"):
+            rec["updated"] = False
+            changed = True
+        if rec.get("uid") != live.get("uid"):
+            rec["uid"] = live.get("uid")
+            changed = True
+    return changed
 
 
 # ------------------------------------------------------------------ 题库
@@ -872,6 +1026,9 @@ def api_state(request: Request):
     if not u:
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     state, updated = read_state(u["user"])
+    # 读出来就按现行题库校正错题副本（旧副本的答案键可能是错的），有变化就落库
+    if normalize_wrong(state):
+        updated = write_state(u["user"], state)
     return {"user": u["user"], "state": state, "updated_at": updated}
 
 
@@ -887,6 +1044,8 @@ async def api_state_post(request: Request):
     incoming = body.get("state") or empty_state()
     old, _ = read_state(u["user"])
     merged = merge_state(old, incoming)
+    # 合并后再校正：客户端可能带着更旧的副本推回来，以现行题库为准
+    normalize_wrong(merged)
     merged["ts"] = time.time()
     updated = write_state(u["user"], merged)
     return {"ok": True, "user": u["user"], "state": merged, "updated_at": updated}

@@ -22,6 +22,23 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 题库闸门：答案键 / 结构 / 解析自洽只要有一项不过，就不构建、不推镜像。
+      # 历史上正是"旧答案键"漏到了线上，所以这一关必须是硬闸门。
+      - name: 题库校验闸门
+        run: |
+          python _validate.py
+          python _verify_all.py
+          python _check_sol.py
+          python _check_round.py
+          python _check_decimal.py
+          # 生成器重跑结果必须和仓库里的题库一致，防止"改了生成器没重跑"
+          python _check_repro.py
+
       - name: 准备 QEMU（支持 arm64 模拟）
         uses: docker/setup-qemu-action@v3
 

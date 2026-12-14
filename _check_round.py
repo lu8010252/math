@@ -37,10 +37,24 @@ def main():
                 if m:
                     num, to = int(m.group(1)), m.group(2)
                     base = 10000 if to == "万" else 100000000
-                    want = half_up(num, base)
-                    if isinstance(a, (int, float)) and a != want:
+                    want = half_up(num, base)      # 近似数（以"万 / 亿"为单位）
+                    # 这类题有三种问法，答案口径不一样，不能一律按"近似数本身"判：
+                    #   ① "约是（ ）万"      -> 答案就是近似数（万 / 亿为单位）
+                    #   ② "与原数相差（ ）"  -> 答案 = 近似数 － 原数（以"个"为单位）
+                    #   ③ "比原数少（ ）"    -> 答案 = 原数 － 近似数（以"个"为单位）
+                    if "与原数相差" in q or "比原数多" in q:
+                        expect = abs(want * base - num)
+                        unit = "个"
+                    elif "比原数少" in q:
+                        expect = abs(num - want * base)
+                        unit = "个"
+                    else:
+                        expect = want
+                        unit = to
+                    if isinstance(a, (int, float)) and a != expect:
                         n += 1
-                        print("  [" + it["id"] + "] 省略尾数：" + q + " 答案=" + str(a) + " 应为 " + str(want))
+                        print("  [" + it["id"] + "] 省略尾数：" + q + " 答案=" + str(a)
+                              + " 应为 " + str(expect) + "（" + unit + "）")
                     continue
                 m = re.search(r"(\d+)\s*(?:改写成用|＝)\s*[（(]\s*([万亿])\s*[）)]", q)
                 if m:

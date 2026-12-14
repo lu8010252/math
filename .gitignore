@@ -21,6 +21,9 @@ venv/
 # 校验脚本的中间产物
 _verify_skipped.txt
 
+# 运行时产生的浏览器截图等本地缓存
+.mavis/
+
 # 教材原书 PDF 与压缩包
 小学/
 *.zip
