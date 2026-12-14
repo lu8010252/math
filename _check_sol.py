@@ -32,6 +32,8 @@ LAST_UNIT = re.compile(r"（\s*(" + UNIT_RE + r")\s*）")
 ANS_EQ = re.compile(r"＝\s*(\d+(?:\.\d+)?)\s*（\s*(" + UNIT_RE + r")\s*）")
 ANS_TOK = re.compile(r"(\d+(?:\.\d+)?)\s*[（(]?\s*(" + UNIT_RE + r")\s*[）)]?")
 READ_CH = re.compile(r"读作（\s*）")
+# 「135 ÷ 40 = 3」「135 ÷ 40 = 3……15」+ 对吗 的判断题
+JUDGE_DIV = re.compile(r"(\d+)\s*÷\s*(\d+)\s*=\s*(\d+)\s*(?:\u2026\u2026\s*(\d+))?[^\uff1f]*对吗")
 
 
 def norm_expr(s):
@@ -155,6 +157,25 @@ def check_item(it):
             right = str(opts[a])
             if re.search(r"\d", right):
                 bad.append("读法选项混用阿拉伯数字：" + right)
+    # 6) 判断「商算得对不对」的选择题：选项必须与实际商/余数一致
+    #    除不尽时算式里必须把余数写出来，只写商（哪怕商对）也要判错
+    if it.get("type") == "choice" and "对吗" in q:
+        jm = JUDGE_DIV.search(q)
+        if jm:
+            dv_a, dv_b, dv_c = int(jm.group(1)), int(jm.group(2)), int(jm.group(3))
+            rem_written = jm.group(4)
+            real, rem = divmod(dv_a, dv_b)
+            if rem == 0:
+                truth = "正确" if dv_c == real else "错误"
+            else:
+                truth = "正确" if (rem_written is not None and int(rem_written) == rem
+                                   and dv_c == real) else "错误"
+            opts = it.get("opts") or []
+            if isinstance(a, int) and 0 <= a < len(opts):
+                chosen = str(opts[a])
+                if chosen in ("正确", "错误") and chosen != truth:
+                    bad.append("判断题答案与实际不符（应为“%s”）：%d÷%d=%d……%d" %
+                               (truth, dv_a, dv_b, real, rem))
     return bad
 
 

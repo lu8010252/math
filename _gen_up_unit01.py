@@ -145,25 +145,41 @@ def g_floor_share():
 
 
 def g_judge():
-    """判断改错：商算得对不对"""
-    a, b, q, r = div_case(b_lo=12, b_hi=49, q_lo=3, q_hi=30, max_a=999, r_allow=True)
-    real = a // b
-    if rng.random() < 0.5:                       # 一半算对，一半算错，避免形成"猜错误"的套路
-        claim = real
+    """判断改错：商算得对不对
+
+    关键：除不尽时，商后面必须写余数，只写商（哪怕商本身是对的）也算错。
+    例：135÷40=3……15，写成 135÷40=3 是错的。
+    """
+    if rng.random() < 0.5:
+        # 一半算对、一半算错，避免形成"猜错误"的套路；
+        # 算对的必须是能整除的算式，商就是完整的得数
+        a, b, q, r = div_case(b_lo=12, b_hi=49, q_lo=3, q_hi=30, max_a=999, r_allow=False)
+        claim = q
+        correct = "正确"
+        sol = f"{a}÷{b}={q}，正好除尽，商是{q}，所以这个结果对"
+        hint = "先算一算商是多少，再看有没有余数。"
+        hint2 = "除得尽，商就是准确的。"
     else:
-        claim = max(0, real + rng.choice([-2, -1, 1, 2]))
-    ok = (claim == real)
-    correct = "正确" if ok else "错误"
-    if ok:
-        sol = f"{a}÷{b}={real}" + (f"……{r}" if r else "") + f"，商正好是{real}，所以这个结果对"
-    else:
-        sol = (f"{a}÷{b}={real}" + (f"……{r}" if r else "") +
-               f"，商是{real}而不是{claim}，所以这个结果不对")
+        a, b, q, r = div_case(b_lo=12, b_hi=49, q_lo=3, q_hi=30, max_a=999, r_allow=True)
+        real = a // b
+        if rng.random() < 0.5:
+            # 商算对了，但有余数没有写出来
+            claim = real
+            correct = "错误"
+            sol = f"{a}÷{b}={real}……{r}，余数{r}没有写出来，所以这个结果不对"
+            hint = "有余数的除法，余数也要写出来。"
+            hint2 = "把余数漏掉，算式就不完整了。"
+        else:
+            # 商本身算错了
+            claim = max(0, real + rng.choice([-2, -1, 1, 2]))
+            correct = "错误"
+            exact = f"{a}÷{b}={real}" + (f"……{r}" if r else "")
+            sol = f"{exact}，商是{real}而不是{claim}，所以这个结果不对"
+            hint = "把商乘回除数，看看是不是正好等于被除数。"
+            hint2 = "余数要比除数小，先检查商对不对。"
     return mk_choice(f"小丽算 {a} ÷ {b} = {claim}，她算得对吗？", correct,
                      [x for x in ("正确", "错误") if x != correct],
-                     "把商乘回除数，再加上余数看一看。",
-                     "商×除数＋余数应该正好等于被除数。",
-                     sol)
+                     hint, hint2, sol)
 
 
 def g_compare_est():
