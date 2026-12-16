@@ -692,22 +692,42 @@ function setSync(t) {
 }
 
 /* ---------------- 错题本 ---------------- */
+/* 错题记录可能挂在旧 id 上：题库换版后题目会搬家，服务端把现行位置记在 live 里。
+   所以按"现行题号"也要能找到那条记录，否则订正完了错题还赖在本子里不走。 */
+function wrongKeyOf(id) {
+  if (!id) return null;
+  if (S.wrong[id]) return id;
+  for (const k of Object.keys(S.wrong)) {
+    const w = S.wrong[k];
+    if (w && (w.live === id || w.id === id)) return k;
+  }
+  return null;
+}
+function wrongRec(id) {
+  const key = wrongKeyOf(id);
+  return key ? S.wrong[key] : null;
+}
 function addWrong(item, uid) {
-  const key = item.id;
+  // 再错一次就记回原来那条，不要多出一条重复记录
+  const key = wrongKeyOf(item.id) || item.id;
   const old = S.wrong[key] || {};
   S.wrong[key] = Object.assign({}, old, {
     id: item.id, uid: uid, q: item.q, a: item.a, type: item.type,
     opts: item.opts || old.opts || null, sol: item.sol, kp: item.kp,
-    lab: item.lab || null,
+    lab: item.lab || null, live: item.id,
     times: (old.times || 0) + 1, fixed: false, gone: false, updated: false, ts: Date.now()
   });
 }
 function fixWrong(id) {
-  if (S.wrong[id]) { S.wrong[id].fixed = true; S.wrong[id].ts = Date.now(); }
+  // 答对了就标记订正：这题随后从错题本里消失
+  const key = wrongKeyOf(id);
+  if (key && S.wrong[key]) { S.wrong[key].fixed = true; S.wrong[key].ts = Date.now(); }
 }
-function wrongList(filterFixed) {
-  return Object.keys(S.wrong).map(k => S.wrong[k]).filter(w => filterFixed ? !w.fixed : true)
+/* 错题本只列"还没订正"的题：做对就自动消失；已订正的记录留着当历史 */
+function wrongList(pendingOnly) {
+  const all = Object.keys(S.wrong).map(k => S.wrong[k])
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return pendingOnly ? all.filter(w => !w.fixed) : all;
 }
 /* 错题记录里的"正确答案"：选择题按选项序号取；题库已移除的记录一律不显示 */
 function wrongAnswer(w) {
@@ -930,7 +950,7 @@ function viewHome() {
   const total = units.reduce((s, u) => s + (u.items || []).length, 0);
   const done = units.filter(u => S.units[u.id] && (S.units[u.id].firstOk || 0) > 0).length;
   const stars = units.reduce((s, u) => s + starsOf(u.id), 0);
-  const wrongN = wrongList(false).length;
+  const wrongN = wrongList(true).length;
   const pct = units.length ? done / units.length : 0;
   const perUnit = (DB.meta && DB.meta.per_unit) || 13;
   const bci = bookChapterInfo("up");
@@ -1196,18 +1216,20 @@ function viewResult() {
 
 /* ---------------- 错题本 ---------------- */
 function viewWrong() {
-  const list = wrongList(false);
+  const list = wrongList(true);            // 只看待订正的：做对后自动消失
+  const fixedN = wrongList(false).length - list.length;
   const goneCount = list.filter(w => w.gone).length;
   let h = '<div class="topbar">' +
     '<button class="btn btn-ghost" data-act="back">‹ 返回</button>' +
-    '<div class="topbar-t">错题本</div><div class="topbar-r">' + list.length + ' 题</div></div>';
+    '<div class="topbar-t">错题本</div><div class="topbar-r">' + list.length + ' 题待订正</div></div>';
   if (!list.length) {
     return h + '<div class="card" style="text-align:center;color:var(--muted)">错题本是空的，继续保持！</div>';
   }
   h += '<div class="card" style="margin-bottom:12px"><div class="row">' +
     '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
     '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
-    '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，订正后自动标记。</div></div>';
+    '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，做对后自动消失。' +
+    (fixedN ? '（已订正 ' + fixedN + ' 道）' : '') + '</div></div>';
   if (goneCount) {
     h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
       '<div class="u-meta">其中 ' + goneCount + ' 道题的题目已从题库移除。旧答案不可信，留着只会把孩子再错一次，所以只能移除、不能重做。</div></div>';
@@ -1222,7 +1244,7 @@ function viewWrong() {
       h += '<div class="wrong-a" style="color:var(--muted)">题目已从题库移除，答案与解析无法确认</div>';
     } else {
       h += '<div class="wrong-a">正确答案：' + esc(wrongAnswer(w)) +
-        '（已错 ' + (w.times || 1) + ' 次' + (w.fixed ? "，已订正" : "") + '）</div>';
+        '（已错 ' + (w.times || 1) + ' 次）</div>';
       if (w.updated) {
         h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
       }
@@ -1355,7 +1377,7 @@ function viewMe() {
   const units = allUnits();
   const done = units.filter(u => S.units[u.id] && (S.units[u.id].firstOk || 0) > 0).length;
   const stars = units.reduce((s, u) => s + starsOf(u.id), 0);
-  const wrongN = wrongList(false).length;
+  const wrongN = wrongList(true).length;
   let h = '<div class="topbar">' +
     '<button class="btn btn-ghost" data-act="back">‹ 返回</button>' +
     '<div class="topbar-t">我的设置</div><div class="topbar-r"></div></div>';
@@ -2378,7 +2400,7 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "redo-all") {
-    const all = wrongList(false);
+    const all = wrongList(true);          // 只重做还没订正的
     const items = all.map(w => findItem(w.id)).filter(Boolean);
     const goneCount = all.filter(w => w.gone).length;
     if (!items.length) {
@@ -2390,7 +2412,7 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "lab-open") {
-    const lab = labOf(S.wrong[t.dataset.id]);
+    const lab = labOf(wrongRec(t.dataset.id));
     if (!lab) { toast("这个实验还没发布"); return; }
     openLab(lab.id, lab.title);
     return;
@@ -2398,7 +2420,7 @@ document.addEventListener("click", ev => {
   if (act === "lab-close") { closeLab(); return; }
   if (act === "labs") { window.location.href = "/labs/"; return; }
   if (act === "sub-wrong") {
-    const w = S.wrong[t.dataset.id];
+    const w = wrongRec(t.dataset.id);
     if (!w) return;
     const sub = substituteFor(w);
     if (!sub) { toast("暂时没有同一知识点的题可以练"); return; }
@@ -2406,12 +2428,12 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "reveal-wrong") {
-    const w = S.wrong[t.dataset.id];
+    const w = wrongRec(t.dataset.id);
     if (w && !w.gone) { w._show = !w._show; render(); }
     return;
   }
   if (act === "drop-wrong") {
-    const id = t.dataset.id;
+    const id = wrongKeyOf(t.dataset.id) || t.dataset.id;
     confirmBox("移除这道错题？", "移除后不再出现在错题本里。", "移除", () => {
       delete S.wrong[id];
       markDirty(); render(); toast("已移除");
@@ -2419,9 +2441,11 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "clear-wrong") {
-    const n = wrongList(false).length;
-    if (!n) { toast("错题本已经是空的"); return; }
-    confirmBox("清空错题本？", "将删除 " + n + " 道待订正错题，清理后不可恢复。", "清空", async () => {
+    const all = wrongList(false).length;
+    const n = wrongList(true).length;
+    if (!all) { toast("错题本已经是空的"); return; }
+    confirmBox("清空错题本？", "将删除 " + n + " 道待订正错题" +
+      (all > n ? "（连同 " + (all - n) + " 道已订正记录）" : "") + "，清理后不可恢复。", "清空", async () => {
       const r = await apiJson("/api/state/reset", { method: "POST", body: { scope: "wrong" } });
       if (r.ok && r.data && r.data.state) S = r.data.state;
       else S.wrong = {};
@@ -2725,11 +2749,11 @@ async function loadKids() {
 }
 function findItem(id) {
   if (!DB) return null;
-  const w = S.wrong[id];
+  const w = wrongRec(id);
   // 题库已移除的题不再回退到旧副本：旧副本的答案键不可信，重做只会再错一次
   if (w && w.gone) return null;
   // 错题记录可能指向题库里的另一个位置（题库换版后题目会搬家），按 live 找现行题目
-  const liveId = (w && w.live) ? w.live : id;
+  const liveId = (w && w.live) ? w.live : ((w && w.id) ? w.id : id);
   for (const b of DB.books) {
     for (const u of b.units || []) {
       const it = (u.items || []).find(x => x.id === liveId);

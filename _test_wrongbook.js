@@ -1,0 +1,115 @@
+/* 错题本回归测试：做对了就该从错题本里消失。
+ *
+ * 直接从 web/index.html 里抠出真实的那几个函数来跑，测的就是线上那份代码，
+ * 不用起服务、不用浏览器。
+ *
+ * 用法：
+ *     node _test_wrongbook.js
+ */
+const fs = require("fs");
+const path = require("path");
+
+const FILE = path.join(__dirname, "web", "index.html");
+const src = fs.readFileSync(FILE, "utf8");
+let ok = true;
+
+function show(name, cond, detail) {
+  ok = ok && !!cond;
+  console.log((cond ? "[PASS] " : "[FAIL] ") + name + (detail ? "  " + detail : ""));
+}
+
+/* 按大括号配对，从页面里抠出函数源码 */
+function grab(name) {
+  const start = src.indexOf("function " + name + "(");
+  if (start < 0) throw new Error("页面里找不到函数 " + name);
+  const open = src.indexOf("{", start);
+  let depth = 0, end = -1;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") { depth--; if (depth === 0) { end = i; break; } }
+  }
+  if (end < 0) throw new Error("函数 " + name + " 没抠完整");
+  return src.slice(start, end + 1);
+}
+/* 抠出某个 act 分支的源码（点击处理在一个大函数里） */
+function grabBranch(tag) {
+  const at = src.indexOf('if (act === "' + tag + '")');
+  if (at < 0) throw new Error("页面里找不到分支 " + tag);
+  const next = src.indexOf('if (act === "', at + 10);
+  return src.slice(at, next < 0 ? src.length : next);
+}
+const escLine = (src.match(/^const esc = .*$/m) || [null])[0];
+if (!escLine) throw new Error("页面里找不到 esc");
+
+const NAMES = ["wrongKeyOf", "wrongRec", "addWrong", "fixWrong", "wrongList",
+               "wrongAnswer", "labOf", "substituteFor", "unitById", "viewWrong", "findItem"];
+const code = escLine + "\n" + NAMES.map(grab).join("\n") + "\n" +
+             "return {" + NAMES.join(",") + "};";
+
+let S = { units: {}, wrong: {}, stats: { days: {} }, ts: 0 };
+const DB = {
+  meta: { labs: [{ id: "lab-1", title: "拆一拆" }] },
+  books: [{
+    id: "up", units: [{
+      id: "u1-1", name: "第1单元",
+      items: [
+        { id: "q1", q: "2+3=?", a: 5, type: "input", opts: null, kp: "加法", sol: "5", lab: "lab-1" },
+        { id: "q2", q: "10以内加减", a: 0, type: "choice", opts: ["A", "B"], kp: "加法", sol: "A" }
+      ]
+    }]
+  }]
+};
+const api = new Function("S", "DB", code)(S, DB);
+
+/* ---- 1 做对了就该从错题本里消失 ---- */
+S.wrong = {
+  q1: { id: "q1", uid: "u1-1", q: "2+3=?", a: 5, type: "input", opts: null, sol: "5",
+        kp: "加法", lab: "lab-1", times: 1, fixed: false, gone: false, ts: 1 }
+};
+let html = api.viewWrong();
+show("订正前错题本里能看到这道题", html.indexOf("2+3=?") >= 0);
+show("订正前显示 1 题待订正", html.indexOf("1 题待订正") >= 0, html.slice(0, 0));
+
+api.fixWrong("q1");                       // 孩子答对了
+html = api.viewWrong();
+show("订正后错题本里不再有这道题", html.indexOf("2+3=?") < 0);
+show("订正后错题本显示是空的", html.indexOf("错题本是空的") >= 0);
+show("待订正列表清空", api.wrongList(true).length === 0);
+show("已订正的记录留在历史里", api.wrongList(false).length === 1);
+
+/* ---- 2 题目搬家后（记录键 != 现行题号）也要能订正 ---- */
+S.wrong = {
+  "old-q9": { id: "q2", uid: "u1-1", q: "10以内加减", a: 0, type: "choice", opts: ["A", "B"],
+              sol: "A", kp: "加法", live: "q2", times: 1, fixed: false, gone: false, ts: 1 }
+};
+api.fixWrong("q2");                       // 按现行题号答对
+show("题目搬家后订正同样生效", S.wrong["old-q9"].fixed === true);
+show("题目搬家后也不留在待订正里", api.wrongList(true).length === 0);
+show("题目搬家后错题本显示是空的", api.viewWrong().indexOf("错题本是空的") >= 0);
+
+/* ---- 3 再错一次不该多出一条重复记录 ---- */
+S.wrong = {
+  "old-q9": { id: "q2", uid: "u1-1", q: "10以内加减", a: 0, type: "choice", opts: ["A", "B"],
+              sol: "A", kp: "加法", live: "q2", times: 1, fixed: false, gone: false, ts: 1 }
+};
+api.addWrong({ id: "q2", q: "10以内加减", a: 0, type: "choice", opts: ["A", "B"], sol: "A", kp: "加法" }, "u1-1");
+show("再错一次不新增重复记录", Object.keys(S.wrong).length === 1, JSON.stringify(Object.keys(S.wrong)));
+show("再错一次累计错误次数", S.wrong["old-q9"].times === 2, String(S.wrong["old-q9"].times));
+show("再错一次后又回到待订正", api.wrongList(true).length === 1 && S.wrong["old-q9"].fixed === false);
+
+/* ---- 4 题库已移除的题不能重做 ---- */
+S.wrong = {
+  "ghost": { id: "ghost", uid: "u1-1", q: "已经不在题库里的题", a: 1, type: "input", opts: null,
+             sol: "旧解析", kp: "加法", times: 1, fixed: false, gone: true, ts: 1 }
+};
+show("已移除的题不给出重做入口", api.findItem("ghost") === null);
+
+/* ---- 5 计数与重做只看待订正 ---- */
+show("首页待订正计数取的是待订正列表", grab("viewHome").indexOf("wrongList(true)") >= 0);
+show("我的设置里错题计数取的是待订正列表", grab("viewMe").indexOf("wrongList(true)") >= 0);
+show("错题本页面取的是待订正列表", grab("viewWrong").indexOf("wrongList(true)") >= 0);
+show("全部重做只重做待订正的题", grabBranch("redo-all").indexOf("wrongList(true)") >= 0);
+show("清空错题本按待订正条数报数", grabBranch("clear-wrong").indexOf("wrongList(true)") >= 0);
+
+console.log(ok ? "ALL PASS" : "HAS FAILURE");
+process.exit(ok ? 0 : 1);
