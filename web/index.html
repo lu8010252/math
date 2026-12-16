@@ -1112,16 +1112,17 @@ function viewQuiz() {
 
   let fb = "";
   if (st.done) {
+    // 答对了才给答案：错题本里一直不给，做对了这里才亮出来
     fb = '<div class="fb fb-ok">答对了！' + (st.wrong > 0 ? "订正成功" : "一次就做对") + '</div>' +
-         '<div class="sol"><b>解析：</b>' + esc(it.sol) + '</div>';
+         '<div class="sol"><b>正确答案：</b>' + esc(wrongAnswer(it)) + '\n<b>解析：</b>' + esc(it.sol) + '</div>';
   } else if (st.wrong === 1) {
     fb = '<div class="fb fb-warn">再想想，换个方法再试一次，别急。</div>';
   } else if (st.wrong >= 2) {
-    fb = '<div class="fb fb-bad">已经错两次了，看提示或看答案吧，然后自己订正一遍。</div>';
+    fb = '<div class="fb fb-bad">已经错两次了，看提示或看解析吧，然后自己订正一遍。</div>';
   }
   if (st.hint >= 1) fb += '<div class="fb fb-hint"><b>提示：</b>' + esc(it.hint) + '</div>';
   if (st.hint >= 2) fb += '<div class="fb fb-hint"><b>再提示：</b>' + esc(it.hint2) + '</div>';
-  if (st.revealed) fb += '<div class="sol"><b>答案与解析：</b>' + esc(it.sol) + '</div>';
+  if (st.revealed) fb += '<div class="sol"><b>解析：</b>' + esc(it.sol) + '</div>';
 
   let actions = "";
   if (st.done) {
@@ -1131,7 +1132,7 @@ function viewQuiz() {
   } else if (st.wrong >= 2) {
     actions = (st.hint < 1 ? '<button class="btn" data-act="hint">看提示</button>' : "") +
       (st.hint < 2 ? '<button class="btn" data-act="hint2">再提示</button>' : "") +
-      (st.revealed ? "" : '<button class="btn" data-act="reveal">看答案</button>') +
+      (st.revealed ? "" : '<button class="btn" data-act="reveal">看解析</button>') +
       '<button class="btn btn-primary" data-act="submit">提交</button>';
   } else {
     actions = '<button class="btn btn-primary" data-act="submit">提交</button>' +
@@ -1229,6 +1230,7 @@ function viewWrong() {
     '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
     '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
     '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，做对后自动消失。' +
+    '这里不直接给答案，先自己想；想不出来点「看解析」看思路，做对了才给答案。' +
     (fixedN ? '（已订正 ' + fixedN + ' 道）' : '') + '</div></div>';
   if (goneCount) {
     h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
@@ -1243,8 +1245,9 @@ function viewWrong() {
     if (gone) {
       h += '<div class="wrong-a" style="color:var(--muted)">题目已从题库移除，答案与解析无法确认</div>';
     } else {
-      h += '<div class="wrong-a">正确答案：' + esc(wrongAnswer(w)) +
-        '（已错 ' + (w.times || 1) + ' 次）</div>';
+      // 错题本里只报"错了几次"，不直接摆答案：先自己想，做对了才给答案，
+      // 一上来就看到答案的话，孩子记住的是答案，不是怎么算。
+      h += '<div class="wrong-a">已错 ' + (w.times || 1) + ' 次</div>';
       if (w.updated) {
         h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
       }
