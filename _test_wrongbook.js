@@ -43,11 +43,13 @@ const escLine = (src.match(/^const esc = .*$/m) || [null])[0];
 if (!escLine) throw new Error("页面里找不到 esc");
 
 const NAMES = ["wrongKeyOf", "wrongRec", "addWrong", "fixWrong", "markHelped", "wrongList", "wrongItemHtml",
+               "bookNameOf", "wrongChapterIndex", "wrongGroups", "wrongGroupsHtml",
                "wrongAnswer", "labOf", "substituteFor", "unitById", "viewWrong", "findItem",
                "parsePages", "unitPages", "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz",
                "isCorrect", "submitAnswer"];
 const stubs = "function markDirty(){} function autoSyncStars(){} function replaceTop(){}" +
-              "function toast(){} function bumpToday(){} function render(){} let WRONG_FIXED_OPEN = false;";
+              "function toast(){} function bumpToday(){} function render(){} let WRONG_FIXED_OPEN = false;" +
+              "let WRONG_ALL_OPEN = false; let WRONG_OPEN_GROUPS = new Set();";
 const code = escLine + "\n" + stubs + "\n" + NAMES.map(grab).join("\n") + "\n" +
              "return {" + NAMES.join(",") + "};";
 
@@ -55,8 +57,8 @@ let S = { units: {}, wrong: {}, stats: { days: {} }, ts: 0 };
 const DB = {
   meta: { labs: [{ id: "lab-1", title: "拆一拆" }] },
   books: [{
-    id: "up", units: [{
-      id: "u1-1", name: "第1单元", pages: "P2",
+    id: "up", name: "四年级上册", units: [{
+      id: "u1-1", name: "整十数除法口算", chapter: "一 两、三位数除以两位数", pages: "P2",
       items: [
         { id: "q1", q: "2+3=?", a: "答案甲", type: "input", opts: null, kp: "加法", sol: "解析甲：先算 2+3", lab: "lab-1" },
         { id: "q2", q: "10以内加减", a: 0, type: "choice", opts: ["选项甲", "选项乙"], kp: "加法", sol: "解析乙：比一比" }
@@ -87,6 +89,10 @@ S.wrong = {
 let html = api.viewWrong();
 show("订正前错题本里能看到这道题", html.indexOf("2+3=?") >= 0);
 show("订正前显示 1 题待订正", html.indexOf("1 题待订正") >= 0);
+show("错题按册和章节分组", html.indexOf("四年级上册 · 一 两、三位数除以两位数") >= 0, html.slice(0, 120));
+show("分组标题带题数", html.indexOf("（1 题）") >= 0);
+show("有展开全部的按钮", html.indexOf("展开全部") >= 0);
+show("分组默认收起", html.indexOf("<details") >= 0 && html.indexOf("data-gkey") >= 0);
 
 api.fixWrong("q1");                       // 孩子答对了
 html = api.viewWrong();

@@ -1227,6 +1227,63 @@ function viewResult() {
 /* ---------------- 错题本 ---------------- */
 /* 已订正那栏是不是展开着：点开看解析后页面会重渲染，得记住展开状态 */
 let WRONG_FIXED_OPEN = false;
+/* 错题按"册 + 章节"分组：一眼看清是哪一章欠的账，列表也不会老长一串 */
+let WRONG_OPEN_GROUPS = new Set();
+let WRONG_ALL_OPEN = false;
+function bookNameOf(uid) {
+  for (const b of DB.books || []) {
+    if ((b.units || []).some(x => x.id === uid)) return b.name || "";
+  }
+  return "";
+}
+/* 章节在教材里的先后顺序，用来给分组排序 */
+function wrongChapterIndex() {
+  const idx = new Map();
+  let n = 0;
+  for (const b of DB.books || []) {
+    const seen = new Set();
+    for (const u of b.units || []) {
+      const key = (b.name || "") + " · " + (u.chapter || u.name || "");
+      if (!seen.has(key)) { seen.add(key); idx.set(key, n++); }
+    }
+  }
+  return idx;
+}
+function wrongGroups(list, prefix) {
+  const idx = wrongChapterIndex();
+  const map = new Map();
+  list.forEach(w => {
+    const u = unitById(w.uid);
+    const book = u ? (bookNameOf(w.uid) || "") : "";
+    const chapter = u ? (u.chapter || u.name || "") : (w.kp || "其它");
+    const name = (book || "其它") + " · " + chapter;
+    if (!map.has(name)) map.set(name, { name: name, book: book, items: [] });
+    map.get(name).items.push(w);
+  });
+  return Array.from(map.values())
+    .map(g => ({ name: g.name, book: g.book, items: g.items, key: prefix + g.name }))
+    .sort((a, b) => (idx.get(a.name) ?? 999) - (idx.get(b.name) ?? 999));
+}
+function wrongGroupsHtml(list, prefix) {
+  return wrongGroups(list, prefix).map(g => {
+    const open = WRONG_ALL_OPEN || WRONG_OPEN_GROUPS.has(g.key);
+    const icon = g.book === "四年级下册" ? "📘" : "📗";
+    return '<details class="card" style="margin-bottom:10px" data-gkey="' + esc(g.key) + '"' +
+      (open ? ' open' : '') + '>' +
+      '<summary style="cursor:pointer;font-weight:700">' + icon + ' ' + esc(g.name) +
+      '（' + g.items.length + ' 题）</summary>' +
+      '<div style="margin-top:10px">' + g.items.map(wrongItemHtml).join('') + '</div>' +
+      '</details>';
+  }).join('');
+}
+/* 折叠状态要记住：页面重渲染后，刚展开的那一节还得开着 */
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (d && d.dataset && d.dataset.gkey) {
+    if (d.open) WRONG_OPEN_GROUPS.add(d.dataset.gkey);
+    else WRONG_OPEN_GROUPS.delete(d.dataset.gkey);
+  }
+}, true);
 /* 一道错题的卡片：待订正区和已订正区共用 */
 function wrongItemHtml(w) {
   const u = unitById(w.uid);
@@ -1277,6 +1334,7 @@ function viewWrong() {
   } else {
     h += '<div class="card" style="margin-bottom:12px"><div class="row">' +
       '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
+      '<button class="btn btn-sm" data-act="wrong-expand">' + (WRONG_ALL_OPEN ? '收起全部' : '展开全部') + '</button>' +
       '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
       '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，<b>自己独立做对</b>后从这里消失、挪到下面「已订正」。' +
       '靠提示或解析才做对的，算没掌握，会留在这一栏等下次自己独立做对。' +
@@ -1285,13 +1343,14 @@ function viewWrong() {
       h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
         '<div class="u-meta">其中 ' + goneCount + ' 道题的题目已从题库移除。旧答案不可信，留着只会把孩子再错一次，所以只能移除、不能重做。</div></div>';
     }
-    list.forEach(w => { h += wrongItemHtml(w); });
+    // 按"册 + 章节"归类：一节一章，点开才展开题目
+    h += wrongGroupsHtml(list, "待");
   }
   // 已订正的题不删：留着当"错过什么"的记录，点开就能复习
   if (fixedList.length) {
     h += '<details class="card" style="margin-bottom:12px"' + (WRONG_FIXED_OPEN ? ' open' : '') + '>' +
       '<summary style="cursor:pointer;font-weight:700">已订正 ' + fixedList.length + ' 道（自己独立做对过的题，点开可以复习）</summary>' +
-      '<div style="margin-top:10px">' + fixedList.map(wrongItemHtml).join('') + '</div>' +
+      '<div style="margin-top:10px">' + wrongGroupsHtml(fixedList, "订") + '</div>' +
       '</details>';
   }
   return h;
@@ -2457,6 +2516,11 @@ document.addEventListener("click", ev => {
     const sub = substituteFor(w);
     if (!sub) { toast("暂时没有同一知识点的题可以练"); return; }
     startQuiz(sub.uid, [sub], "换一题练练", "random");
+    return;
+  }
+  if (act === "wrong-expand") {
+    WRONG_ALL_OPEN = !WRONG_ALL_OPEN;
+    render();
     return;
   }
   if (act === "reveal-wrong") {
