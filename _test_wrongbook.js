@@ -1,4 +1,5 @@
-/* 错题本回归测试：做对了就该从错题本里消失；答案只在做对后给。
+/* 错题本回归测试：做对了就从「待订正」消失；订正过的题留在「已订正」里能翻出来；
+ * 答案只在做对后给；题目搬家后也能订正。
  *
  * 直接从 web/index.html 里抠出真实的那几个函数来跑，测的就是线上那份代码，
  * 不用起服务、不用浏览器。
@@ -41,10 +42,12 @@ function grabBranch(tag) {
 const escLine = (src.match(/^const esc = .*$/m) || [null])[0];
 if (!escLine) throw new Error("页面里找不到 esc");
 
-const NAMES = ["wrongKeyOf", "wrongRec", "addWrong", "fixWrong", "wrongList",
+const NAMES = ["wrongKeyOf", "wrongRec", "addWrong", "fixWrong", "wrongList", "wrongItemHtml",
                "wrongAnswer", "labOf", "substituteFor", "unitById", "viewWrong", "findItem",
-               "parsePages", "unitPages", "bookIdOfUnit", "pageSrc", "viewQuiz"];
-const code = escLine + "\n" + NAMES.map(grab).join("\n") + "\n" +
+               "parsePages", "unitPages", "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz"];
+const stubs = "function markDirty(){} function autoSyncStars(){} function replaceTop(){}" +
+              "function toast(){} let WRONG_FIXED_OPEN = false;";
+const code = escLine + "\n" + stubs + "\n" + NAMES.map(grab).join("\n") + "\n" +
              "return {" + NAMES.join(",") + "};";
 
 let S = { units: {}, wrong: {}, stats: { days: {} }, ts: 0 };
@@ -72,7 +75,10 @@ const quiz = {
 };
 const api = new Function("S", "DB", "quiz", "PAD", "BOOK_MAX", code)(S, DB, quiz, PAD, BOOK_MAX);
 
-/* ---- 1 做对了就该从错题本里消失 ---- */
+/* 错题本页面上"待订正"那一段（已订正区在 <details> 之后） */
+function pendingPart(html) { return html.split("<details")[0]; }
+
+/* ---- 1 做对了就从待订正里消失，但记录还在、还能翻出来 ---- */
 S.wrong = {
   q1: { id: "q1", uid: "u1-1", q: "2+3=?", a: "答案甲", type: "input", opts: null, sol: "解析甲：先算 2+3",
         kp: "加法", lab: "lab-1", times: 1, fixed: false, gone: false, ts: 1 }
@@ -83,10 +89,12 @@ show("订正前显示 1 题待订正", html.indexOf("1 题待订正") >= 0);
 
 api.fixWrong("q1");                       // 孩子答对了
 html = api.viewWrong();
-show("订正后错题本里不再有这道题", html.indexOf("2+3=?") < 0);
-show("订正后错题本显示是空的", html.indexOf("错题本是空的") >= 0);
+show("订正后待订正区不再有这道题", pendingPart(html).indexOf("2+3=?") < 0);
+show("订正后待订正计数归 0", html.indexOf("0 题待订正") >= 0);
 show("待订正列表清空", api.wrongList(true).length === 0);
 show("已订正的记录留在历史里", api.wrongList(false).length === 1);
+show("订正后的题还能在「已订正」里翻出来", html.indexOf("已订正 1 道") >= 0 && html.indexOf("2+3=?") >= 0);
+show("订正后的题标了已订正", html.indexOf("，已订正") >= 0);
 
 /* ---- 2 错题本里不给答案，只给解析 ---- */
 S.wrong = {
@@ -121,7 +129,25 @@ show("做对后给出正确答案", html.indexOf("正确答案：") >= 0);
 show("做对后给出答案本身", html.indexOf("答案甲") >= 0);
 show("做对后给出解析", html.indexOf("解析甲") >= 0);
 
-/* ---- 4 题目搬家后（记录键 != 现行题号）也要能订正 ---- */
+/* ---- 4 结算页别再谎称"已收进错题本" ---- */
+S.wrong = {
+  q1: { id: "q1", uid: "u1-1", q: "2+3=?", a: "答案甲", type: "input", opts: null, sol: "解析甲：先算 2+3",
+        kp: "加法", times: 1, fixed: true, gone: false, ts: 1 },
+  q2: { id: "q2", uid: "u1-1", q: "10以内加减", a: 0, type: "choice", opts: ["选项甲", "选项乙"],
+        sol: "解析乙：比一比", kp: "加法", times: 1, fixed: false, gone: false, ts: 2 }
+};
+quiz.items = [
+  { id: "q1", st: { firstOk: true, wrong: 1, done: true } },   // 错过一次，当场订正了
+  { id: "q2", st: { firstOk: false, wrong: 1, done: false } }  // 还错着，没订正
+];
+quiz.result = null;
+api.finishQuiz();
+show("当场订正掉的题不再算进本关错题", quiz.result.wrongIds.indexOf("q1") < 0,
+     JSON.stringify(quiz.result.wrongIds));
+show("还没订正的题仍然算本关错题", quiz.result.wrongIds.indexOf("q2") >= 0,
+     JSON.stringify(quiz.result.wrongIds));
+
+/* ---- 5 题目搬家后（记录键 != 现行题号）也要能订正 ---- */
 S.wrong = {
   "old-q9": { id: "q2", uid: "u1-1", q: "10以内加减", a: 0, type: "choice", opts: ["选项甲", "选项乙"],
               sol: "解析乙：比一比", kp: "加法", live: "q2", times: 1, fixed: false, gone: false, ts: 1 }
@@ -129,9 +155,10 @@ S.wrong = {
 api.fixWrong("q2");                       // 按现行题号答对
 show("题目搬家后订正同样生效", S.wrong["old-q9"].fixed === true);
 show("题目搬家后也不留在待订正里", api.wrongList(true).length === 0);
-show("题目搬家后错题本显示是空的", api.viewWrong().indexOf("错题本是空的") >= 0);
+html = api.viewWrong();
+show("题目搬家后也能在「已订正」里翻出来", html.indexOf("已订正 1 道") >= 0 && html.indexOf("10以内加减") >= 0);
 
-/* ---- 5 再错一次不该多出一条重复记录 ---- */
+/* ---- 6 再错一次不该多出一条重复记录 ---- */
 S.wrong = {
   "old-q9": { id: "q2", uid: "u1-1", q: "10以内加减", a: 0, type: "choice", opts: ["选项甲", "选项乙"],
               sol: "解析乙：比一比", kp: "加法", live: "q2", times: 1, fixed: false, gone: false, ts: 1 }
@@ -141,14 +168,14 @@ show("再错一次不新增重复记录", Object.keys(S.wrong).length === 1, JSO
 show("再错一次累计错误次数", S.wrong["old-q9"].times === 2, String(S.wrong["old-q9"].times));
 show("再错一次后又回到待订正", api.wrongList(true).length === 1 && S.wrong["old-q9"].fixed === false);
 
-/* ---- 6 题库已移除的题不能重做 ---- */
+/* ---- 7 题库已移除的题不能重做 ---- */
 S.wrong = {
   "ghost": { id: "ghost", uid: "u1-1", q: "已经不在题库里的题", a: 1, type: "input", opts: null,
              sol: "旧解析", kp: "加法", times: 1, fixed: false, gone: true, ts: 1 }
 };
 show("已移除的题不给出重做入口", api.findItem("ghost") === null);
 
-/* ---- 7 计数与重做只看待订正 ---- */
+/* ---- 8 计数与重做只看待订正 ---- */
 show("首页待订正计数取的是待订正列表", grab("viewHome").indexOf("wrongList(true)") >= 0);
 show("我的设置里错题计数取的是待订正列表", grab("viewMe").indexOf("wrongList(true)") >= 0);
 show("错题本页面取的是待订正列表", grab("viewWrong").indexOf("wrongList(true)") >= 0);

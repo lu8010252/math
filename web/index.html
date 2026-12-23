@@ -1200,7 +1200,7 @@ function viewResult() {
   if (r.wrongIds.length) {
     h += '<div class="u-meta" style="margin-top:6px">本关错题 ' + r.wrongIds.length + ' 道，已自动收进错题本</div><div class="wrong-list">';
     r.wrongIds.forEach(id => {
-      const w = S.wrong[id];
+      const w = S.wrong[wrongKeyOf(id) || id];
       if (!w) return;
       h += '<div class="wrong-item"><div class="wrong-q">' + esc(w.q) + '</div>' +
         '<div class="wrong-a">' + (w.gone ? '题目已从题库移除' : '正确答案：' + esc(wrongAnswer(w))) + '</div>' +
@@ -1216,60 +1216,73 @@ function viewResult() {
 }
 
 /* ---------------- 错题本 ---------------- */
+/* 已订正那栏是不是展开着：点开看解析后页面会重渲染，得记住展开状态 */
+let WRONG_FIXED_OPEN = false;
+/* 一道错题的卡片：待订正区和已订正区共用 */
+function wrongItemHtml(w) {
+  const u = unitById(w.uid);
+  const gone = !!w.gone;
+  let h = '<div class="wrong-item card" style="margin-bottom:10px">' +
+    '<div class="u-meta">' + esc(u ? u.name : (w.uid || "")) + ' · ' + esc(w.kp || "") + '</div>' +
+    '<div class="wrong-q" style="margin-top:4px">' + esc(w.q) + '</div>';
+  if (gone) {
+    h += '<div class="wrong-a" style="color:var(--muted)">题目已从题库移除，答案与解析无法确认</div>';
+  } else {
+    // 错题本里只报"错了几次"，不直接摆答案：先自己想，做对了才给答案，
+    // 一上来就看到答案的话，孩子记住的是答案，不是怎么算。
+    h += '<div class="wrong-a">已错 ' + (w.times || 1) + ' 次' + (w.fixed ? '，已订正' : '') + '</div>';
+    if (w.updated) {
+      h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
+    }
+  }
+  h += '<div class="row" style="margin-top:8px">';
+  if (gone) {
+    // 题没了也不能让孩子卡住：给一道同一知识点的现行题顶上
+    if (substituteFor(w)) {
+      h += '<button class="btn btn-sm" data-act="sub-wrong" data-id="' + esc(w.id) + '">换一题练练（同一知识点）</button>';
+    }
+  } else {
+    h += '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(w.id) + '">重做</button>' +
+      '<button class="btn btn-sm" data-act="reveal-wrong" data-id="' + esc(w.id) + '">看解析</button>';
+  }
+  if (labOf(w)) {
+    h += '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(w.id) + '">动手拆一拆</button>';
+  }
+  h += '<button class="btn btn-sm btn-danger" data-act="drop-wrong" data-id="' + esc(w.id) + '">移除</button>' +
+    '</div>' +
+    (!gone && w._show ? '<div class="sol">' + esc(w.sol || "") + '</div>' : '') +
+    '</div>';
+  return h;
+}
 function viewWrong() {
-  const list = wrongList(true);            // 只看待订正的：做对后自动消失
-  const fixedN = wrongList(false).length - list.length;
+  const list = wrongList(true);                          // 待订正：做对后从这里消失
+  const fixedList = wrongList(false).filter(w => w.fixed); // 已订正：留着当复习记录
   const goneCount = list.filter(w => w.gone).length;
   let h = '<div class="topbar">' +
     '<button class="btn btn-ghost" data-act="back">‹ 返回</button>' +
     '<div class="topbar-t">错题本</div><div class="topbar-r">' + list.length + ' 题待订正</div></div>';
   if (!list.length) {
-    return h + '<div class="card" style="text-align:center;color:var(--muted)">错题本是空的，继续保持！</div>';
+    h += '<div class="card" style="text-align:center;color:var(--muted)">' +
+      (fixedList.length ? '没有待订正的题了，做错的都订正完啦！' : '错题本是空的，继续保持！') + '</div>';
+  } else {
+    h += '<div class="card" style="margin-bottom:12px"><div class="row">' +
+      '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
+      '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
+      '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，做对后从这里消失、挪到下面「已订正」。' +
+      '这里不直接给答案，先自己想；想不出来点「看解析」看思路，做对了才给答案。</div></div>';
+    if (goneCount) {
+      h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
+        '<div class="u-meta">其中 ' + goneCount + ' 道题的题目已从题库移除。旧答案不可信，留着只会把孩子再错一次，所以只能移除、不能重做。</div></div>';
+    }
+    list.forEach(w => { h += wrongItemHtml(w); });
   }
-  h += '<div class="card" style="margin-bottom:12px"><div class="row">' +
-    '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
-    '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
-    '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，做对后自动消失。' +
-    '这里不直接给答案，先自己想；想不出来点「看解析」看思路，做对了才给答案。' +
-    (fixedN ? '（已订正 ' + fixedN + ' 道）' : '') + '</div></div>';
-  if (goneCount) {
-    h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
-      '<div class="u-meta">其中 ' + goneCount + ' 道题的题目已从题库移除。旧答案不可信，留着只会把孩子再错一次，所以只能移除、不能重做。</div></div>';
+  // 已订正的题不删：留着当"错过什么"的记录，点开就能复习
+  if (fixedList.length) {
+    h += '<details class="card" style="margin-bottom:12px"' + (WRONG_FIXED_OPEN ? ' open' : '') + '>' +
+      '<summary style="cursor:pointer;font-weight:700">已订正 ' + fixedList.length + ' 道（做对过的题，点开可以复习）</summary>' +
+      '<div style="margin-top:10px">' + fixedList.map(wrongItemHtml).join('') + '</div>' +
+      '</details>';
   }
-  list.forEach(w => {
-    const u = unitById(w.uid);
-    const gone = !!w.gone;
-    h += '<div class="wrong-item card" style="margin-bottom:10px">' +
-      '<div class="u-meta">' + esc(u ? u.name : (w.uid || "")) + ' · ' + esc(w.kp || "") + '</div>' +
-      '<div class="wrong-q" style="margin-top:4px">' + esc(w.q) + '</div>';
-    if (gone) {
-      h += '<div class="wrong-a" style="color:var(--muted)">题目已从题库移除，答案与解析无法确认</div>';
-    } else {
-      // 错题本里只报"错了几次"，不直接摆答案：先自己想，做对了才给答案，
-      // 一上来就看到答案的话，孩子记住的是答案，不是怎么算。
-      h += '<div class="wrong-a">已错 ' + (w.times || 1) + ' 次</div>';
-      if (w.updated) {
-        h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
-      }
-    }
-    h += '<div class="row" style="margin-top:8px">';
-    if (gone) {
-      // 题没了也不能让孩子卡住：给一道同一知识点的现行题顶上
-      if (substituteFor(w)) {
-        h += '<button class="btn btn-sm" data-act="sub-wrong" data-id="' + esc(w.id) + '">换一题练练（同一知识点）</button>';
-      }
-    } else {
-      h += '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(w.id) + '">重做</button>' +
-        '<button class="btn btn-sm" data-act="reveal-wrong" data-id="' + esc(w.id) + '">看解析</button>';
-    }
-    if (labOf(w)) {
-      h += '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(w.id) + '">动手拆一拆</button>';
-    }
-    h += '<button class="btn btn-sm btn-danger" data-act="drop-wrong" data-id="' + esc(w.id) + '">移除</button>' +
-      '</div>' +
-      (!gone && w._show ? '<div class="sol">' + esc(w.sol || "") + '</div>' : '') +
-      '</div>';
-  });
   return h;
 }
 
@@ -1560,7 +1573,9 @@ function finishQuiz() {
   let firstOk = 0, wrongIds = [];
   quiz.items.forEach(it => {
     if (it.st.firstOk) firstOk++;
-    if (it.st.wrong > 0) wrongIds.push(it.id);
+    // 这一关里当场订正掉的题不算"待订正"，结算页别再谎称它进了错题本
+    const rec = S.wrong[wrongKeyOf(it.id) || it.id];
+    if (it.st.wrong > 0 && !(rec && rec.fixed)) wrongIds.push(it.id);
   });
   let stars = 0;
   if (total > 0 && firstOk === total) stars = 3;
@@ -2432,7 +2447,7 @@ document.addEventListener("click", ev => {
   }
   if (act === "reveal-wrong") {
     const w = wrongRec(t.dataset.id);
-    if (w && !w.gone) { w._show = !w._show; render(); }
+    if (w && !w.gone) { w._show = !w._show; WRONG_FIXED_OPEN = true; render(); }
     return;
   }
   if (act === "drop-wrong") {
