@@ -1363,7 +1363,10 @@ if LABS_DIR.is_dir():
 def index():
     idx = WEB_DIR / "index.html"
     if idx.is_file():
-        return FileResponse(str(idx))
+        # 换镜像后平板必须马上拿到新前端：强制回源校验，别用旧缓存
+        resp = FileResponse(str(idx))
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
     return JSONResponse({"error": "web/index.html 未找到"}, status_code=404)
 
 
