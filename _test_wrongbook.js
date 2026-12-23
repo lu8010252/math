@@ -42,11 +42,12 @@ function grabBranch(tag) {
 const escLine = (src.match(/^const esc = .*$/m) || [null])[0];
 if (!escLine) throw new Error("页面里找不到 esc");
 
-const NAMES = ["wrongKeyOf", "wrongRec", "addWrong", "fixWrong", "wrongList", "wrongItemHtml",
+const NAMES = ["wrongKeyOf", "wrongRec", "addWrong", "fixWrong", "markHelped", "wrongList", "wrongItemHtml",
                "wrongAnswer", "labOf", "substituteFor", "unitById", "viewWrong", "findItem",
-               "parsePages", "unitPages", "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz"];
+               "parsePages", "unitPages", "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz",
+               "isCorrect", "submitAnswer"];
 const stubs = "function markDirty(){} function autoSyncStars(){} function replaceTop(){}" +
-              "function toast(){} let WRONG_FIXED_OPEN = false;";
+              "function toast(){} function bumpToday(){} function render(){} let WRONG_FIXED_OPEN = false;";
 const code = escLine + "\n" + stubs + "\n" + NAMES.map(grab).join("\n") + "\n" +
              "return {" + NAMES.join(",") + "};";
 
@@ -181,6 +182,44 @@ show("我的设置里错题计数取的是待订正列表", grab("viewMe").index
 show("错题本页面取的是待订正列表", grab("viewWrong").indexOf("wrongList(true)") >= 0);
 show("全部重做只重做待订正的题", grabBranch("redo-all").indexOf("wrongList(true)") >= 0);
 show("清空错题本按待订正条数报数", grabBranch("clear-wrong").indexOf("wrongList(true)") >= 0);
+
+/* ---- 9 独立做对才算订正：靠提示/解析订正的仍留在待订正 ---- */
+function resetQuizItem(st) {
+  quiz.items = [{
+    id: "q1", q: "2+3=?", a: "答案甲", type: "input", opts: null, kp: "加法",
+    sol: "解析甲：先算 2+3", hint: "提示甲", hint2: "提示甲2", st: st
+  }];
+}
+function rec(extra) {
+  return Object.assign({ id: "q1", uid: "u1-1", q: "2+3=?", a: "答案甲", type: "input", opts: null,
+    sol: "解析甲：先算 2+3", kp: "加法", times: 1, fixed: false, gone: false, ts: 1 }, extra || {});
+}
+S.wrong = { q1: rec({ times: 2 }) };
+resetQuizItem({ val: "答案甲", choice: null, attempts: 2, wrong: 1, done: false, firstOk: false, hint: 0, revealed: true });
+api.submitAnswer();
+show("看解析后答对仍留在待订正", api.wrongList(true).length === 1,
+     JSON.stringify(api.wrongList(true).map(w => w.id)));
+show("看解析订正不算已订正", S.wrong.q1.fixed !== true);
+show("看解析订正过的题标了 helped", S.wrong.q1.helped === true);
+html = api.viewWrong();
+show("错题本里标出看解析订正过", html.indexOf("看解析订正过") >= 0);
+
+S.wrong = { q1: rec() };
+resetQuizItem({ val: "答案甲", choice: null, attempts: 2, wrong: 1, done: false, firstOk: false, hint: 1, revealed: false });
+api.submitAnswer();
+show("看提示后答对仍留在待订正", api.wrongList(true).length === 1);
+show("看提示订正过的题标了 helped", S.wrong.q1.helped === true);
+
+S.wrong = { q1: rec() };
+resetQuizItem({ val: "答案甲", choice: null, attempts: 1, wrong: 0, done: false, firstOk: false, hint: 0, revealed: false });
+api.submitAnswer();
+show("独立做对算订正并清账", api.wrongList(true).length === 0);
+show("独立做对后不再标看解析订正过", S.wrong.q1.helped !== true);
+
+S.wrong = { q1: rec({ times: 2, helped: true }) };
+api.addWrong({ id: "q1", q: "2+3=?", a: "答案甲", type: "input", opts: null, sol: "解析甲：先算 2+3", kp: "加法" }, "u1-1");
+show("再答错后清掉看解析订正过标记", S.wrong.q1.helped === false);
+show("再答错后仍在待订正", api.wrongList(true).length === 1);
 
 console.log(ok ? "ALL PASS" : "HAS FAILURE");
 process.exit(ok ? 0 : 1);

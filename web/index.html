@@ -715,13 +715,18 @@ function addWrong(item, uid) {
     id: item.id, uid: uid, q: item.q, a: item.a, type: item.type,
     opts: item.opts || old.opts || null, sol: item.sol, kp: item.kp,
     lab: item.lab || null, live: item.id,
-    times: (old.times || 0) + 1, fixed: false, gone: false, updated: false, ts: Date.now()
+    times: (old.times || 0) + 1, fixed: false, helped: false, gone: false, updated: false, ts: Date.now()
   });
 }
 function fixWrong(id) {
   // 答对了就标记订正：这题随后从错题本里消失
   const key = wrongKeyOf(id);
   if (key && S.wrong[key]) { S.wrong[key].fixed = true; S.wrong[key].ts = Date.now(); }
+}
+/* 靠提示/解析才做对的：不算掌握，留在待订正里，只记一笔"看解析订正过" */
+function markHelped(id) {
+  const key = wrongKeyOf(id);
+  if (key && S.wrong[key]) { S.wrong[key].helped = true; S.wrong[key].ts = Date.now(); }
 }
 /* 错题本只列"还没订正"的题：做对就自动消失；已订正的记录留着当历史 */
 function wrongList(pendingOnly) {
@@ -1113,7 +1118,11 @@ function viewQuiz() {
   let fb = "";
   if (st.done) {
     // 答对了才给答案：错题本里一直不给，做对了这里才亮出来
-    fb = '<div class="fb fb-ok">答对了！' + (st.wrong > 0 ? "订正成功" : "一次就做对") + '</div>' +
+    const helped = st.hint > 0 || st.revealed;
+    const tail = st.wrong > 0
+      ? (helped ? "但这题是看解析订正的，还留在错题本里，下次自己独立做对才算掌握" : "订正成功")
+      : "一次就做对";
+    fb = '<div class="fb fb-ok">答对了！' + tail + '</div>' +
          '<div class="sol"><b>正确答案：</b>' + esc(wrongAnswer(it)) + '\n<b>解析：</b>' + esc(it.sol) + '</div>';
   } else if (st.wrong === 1) {
     fb = '<div class="fb fb-warn">再想想，换个方法再试一次，别急。</div>';
@@ -1122,7 +1131,7 @@ function viewQuiz() {
   }
   if (st.hint >= 1) fb += '<div class="fb fb-hint"><b>提示：</b>' + esc(it.hint) + '</div>';
   if (st.hint >= 2) fb += '<div class="fb fb-hint"><b>再提示：</b>' + esc(it.hint2) + '</div>';
-  if (st.revealed) fb += '<div class="sol"><b>解析：</b>' + esc(it.sol) + '</div>';
+  if (st.revealed && !st.done) fb += '<div class="sol"><b>解析：</b>' + esc(it.sol) + '</div>';
 
   let actions = "";
   if (st.done) {
@@ -1230,7 +1239,8 @@ function wrongItemHtml(w) {
   } else {
     // 错题本里只报"错了几次"，不直接摆答案：先自己想，做对了才给答案，
     // 一上来就看到答案的话，孩子记住的是答案，不是怎么算。
-    h += '<div class="wrong-a">已错 ' + (w.times || 1) + ' 次' + (w.fixed ? '，已订正' : '') + '</div>';
+    h += '<div class="wrong-a">已错 ' + (w.times || 1) + ' 次' +
+      (w.fixed ? '，已订正' : (w.helped ? '，看解析订正过（下次自己独立做对才清账）' : '')) + '</div>';
     if (w.updated) {
       h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
     }
@@ -1268,7 +1278,8 @@ function viewWrong() {
     h += '<div class="card" style="margin-bottom:12px"><div class="row">' +
       '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
       '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
-      '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，做对后从这里消失、挪到下面「已订正」。' +
+      '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，<b>自己独立做对</b>后从这里消失、挪到下面「已订正」。' +
+      '靠提示或解析才做对的，算没掌握，会留在这一栏等下次自己独立做对。' +
       '这里不直接给答案，先自己想；想不出来点「看解析」看思路，做对了才给答案。</div></div>';
     if (goneCount) {
       h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
@@ -1279,7 +1290,7 @@ function viewWrong() {
   // 已订正的题不删：留着当"错过什么"的记录，点开就能复习
   if (fixedList.length) {
     h += '<details class="card" style="margin-bottom:12px"' + (WRONG_FIXED_OPEN ? ' open' : '') + '>' +
-      '<summary style="cursor:pointer;font-weight:700">已订正 ' + fixedList.length + ' 道（做对过的题，点开可以复习）</summary>' +
+      '<summary style="cursor:pointer;font-weight:700">已订正 ' + fixedList.length + ' 道（自己独立做对过的题，点开可以复习）</summary>' +
       '<div style="margin-top:10px">' + fixedList.map(wrongItemHtml).join('') + '</div>' +
       '</details>';
   }
@@ -1555,7 +1566,10 @@ function submitAnswer() {
   if (ok) {
     st.done = true;
     st.firstOk = (st.attempts === 1);
-    fixWrong(it.id);
+    // 看过提示/解析才做对的，不算真会：这题还留在错题本里，等下次独立做对再清账。
+    // 不然最难的题看一遍解析就"订正成功"，错题本会被自己清空。
+    if (st.hint > 0 || st.revealed) markHelped(it.id);
+    else fixWrong(it.id);
   } else {
     st.wrong += 1;
     addWrong(it, quiz.uid);
