@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""错题收集实测：归一化以现行题库为准 + 错题事件上报/家长导出/重置墓碑。
+"""错题本实测：归一化 + 答错/复练事件上报/家长导出/排期补默认/重置墓碑。
 
 背景：
 - 错题本里存的是"当时那道题"的完整副本（题干 / 答案键 / 解析）。
@@ -184,12 +184,39 @@ snap_rec = (snap.get("wrong") or {}).get(inp["id"]) or {}
 show("快照含孩子收集记录", bool(snap_rec), str(list((snap.get("wrong") or {}).keys())))
 show("快照里旧 fixed 已转 legacyFixed",
      snap_rec.get("legacyFixed") is True and "fixed" not in snap_rec)
+show("快照存量记录补排期字段",
+     snap_rec.get("mastered") is False and snap_rec.get("consecutivePasses") == 0
+     and bool(snap_rec.get("nextReviewDate")) and snap_rec.get("reviews") == [],
+     str(snap_rec.get("nextReviewDate")))
 # 家长自己 state 里的存量记录在家长快照外；legacy 转换在家长 state 读出时验
 st, r3 = jreq("/api/state", "GET")
 rec = ((r3.get("state") or {}).get("wrong") or {}).get(inp["id"]) or {}
 show("旧 fixed 转 legacyFixed 不再清账",
      rec.get("legacyFixed") is True and "fixed" not in rec, str(rec.get("legacyFixed")))
 show("旧 helped 转 legacyHelped", rec.get("legacyHelped") is True and "helped" not in rec)
+
+
+# 复练事件：站内复练结果上报与导出（同步回空间记 recordReview）
+rev = {"eventId": "test-ev-review-1", "type": "review", "qid": inp["id"],
+       "variantQid": cho["id"], "isVariant": True, "result": "pass",
+       "hintLevel": 0, "ts": 1700000001600}
+st, r = jreq("/api/wrong-events", "POST", {"events": [rev]}, op=child_op)
+show("孩子上报复练事件", st == 200 and r.get("accepted") == 1, str(r))
+st, r = jreq("/api/wrong-events", "POST", {"events": [rev]}, op=child_op)
+show("复练事件重发幂等去重", st == 200 and r.get("duplicates") == 1, str(r))
+bad_rev = dict(rev, eventId="test-ev-review-bad", hintLevel=9)
+st, r = jreq("/api/wrong-events", "POST", {"events": [bad_rev]}, op=child_op)
+show("提示等级越界的复练事件被拒", st == 200 and r.get("accepted") == 0, str(r))
+bad_rev2 = dict(rev, eventId="test-ev-review-bad2", result="maybe")
+st, r = jreq("/api/wrong-events", "POST", {"events": [bad_rev2]}, op=child_op)
+show("结果非法的复练事件被拒", st == 200 and r.get("accepted") == 0, str(r))
+st, r = jreq("/api/ext/wrong-events?since=%d" % cursor)
+revs = [e for e in (r.get("events") or []) if e.get("type") == "review"]
+show("导出含复练事件字段完整",
+     len(revs) == 1 and revs[0].get("qid") == inp["id"]
+     and revs[0].get("variantQid") == cho["id"] and revs[0].get("isVariant") is True
+     and revs[0].get("result") == "pass" and revs[0].get("hintLevel") == 0
+     and revs[0].get("user") == CHILD, str(revs))
 
 # 导出鉴权：孩子 session / 未登录都拒绝；token 视环境变量
 st, r = jreq("/api/ext/wrong-events?since=0", op=child_op)
@@ -200,7 +227,7 @@ ext_token = os.environ.get("MATH_EXT_TOKEN") or ""
 if ext_token:
     st, r = jreq("/api/ext/wrong-events?since=0", op=anon_op,
                  headers={"X-Ext-Token": ext_token})
-    show("X-Ext-Token 可导出（Muse 中转）", st == 200 and len(r.get("events") or []) == 1, str(st))
+    show("X-Ext-Token 可导出（Muse 中转）", st == 200 and len(r.get("events") or []) == 2, str(st))
     st, r = jreq("/api/ext/wrong-events?since=0", op=anon_op,
                  headers={"X-Ext-Token": ext_token + "-wrong"})
     show("错误 token 不能导出", st == 403, str(st))

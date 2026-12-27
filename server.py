@@ -31,9 +31,9 @@ FastAPI + Python 内置 sqlite3，零前端构建工具。
   GET  /api/state        -> 读取当前用户进度 / 星级 / 错题本
   POST /api/state        -> 合并写入（多设备实时同步）
   POST /api/state/reset  -> 清理进度（unit 本人可清；all / wrong 仅家长）
-  POST /api/wrong-events -> 孩子端上报错题事件（eventId 幂等去重）
+  POST /api/wrong-events -> 孩子端上报答错/复练事件（eventId 幂等去重）
   GET  /api/ext/wrong-events?since=<游标>
-                         -> 家长导出错题事件 + 各孩子收集快照（家长 session
+                         -> 家长导出错题事件 + 各孩子错题快照（家长 session
                             或 MATH_EXT_TOKEN 的 X-Ext-Token 头）
   GET  /api/health       -> 健康检查
 """
@@ -47,6 +47,7 @@ import sqlite3
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -200,8 +201,8 @@ def db():
             "CREATE TABLE IF NOT EXISTS kv ("
             " k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at REAL NOT NULL)"
         )
-        # 错题事件队列落表：网站只收集错题，复练与掌握判定在心语错题本空间，
-        # 家长 Muse 按游标拉这里的事件中转过去。event_id 唯一，重复上报不重复记。
+        # 错题事件队列落表：站内间隔复练，答错/复练事件由家长 Muse
+        # 按游标拉去心语错题本空间同步。event_id 唯一，重复上报不重复记。
         conn.execute(
             "CREATE TABLE IF NOT EXISTS wrong_events ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,"
@@ -248,9 +249,9 @@ def empty_state():
 
 
 def clean_wrong_record(rec):
-    """旧版 fixed/helped 是网站自己判的"已订正"，新逻辑不再认这个清账含义：
-    转成 legacy* 字段保留，供空间首次导入时由家长 Muse 判断；_show 是旧版
-    看解析展开状态，不该再同步。"""
+    """旧版 fixed/helped 是当场订正标记，不认清账含义：转 legacy* 保留。
+    无排期字段的存量记录补默认排期（未攻克、按最近答错次日到期），
+    与前端 cleanWrongRec 同口径；_show 不再同步。"""
     if not isinstance(rec, dict):
         return rec
     if rec.pop("fixed", None):
@@ -258,6 +259,22 @@ def clean_wrong_record(rec):
     if rec.pop("helped", None):
         rec["legacyHelped"] = True
     rec.pop("_show", None)
+    if not isinstance(rec.get("reviews"), list):
+        rec["reviews"] = []
+    rec["reviews"] = rec["reviews"][-20:]
+    if not isinstance(rec.get("consecutivePasses"), int):
+        rec["consecutivePasses"] = 0
+    if not isinstance(rec.get("mastered"), bool):
+        rec["mastered"] = False
+    if not rec.get("lastReviewAt"):
+        rec["lastReviewAt"] = 0
+    if rec["mastered"]:
+        rec["nextReviewDate"] = None
+    elif not rec.get("nextReviewDate"):
+        base_ms = float(rec.get("lastWrongAt") or rec.get("ts") or 0)
+        base = (datetime.fromtimestamp(base_ms / 1000).astimezone()
+                if base_ms else datetime.now().astimezone())
+        rec["nextReviewDate"] = (base + timedelta(days=1)).strftime("%Y-%m-%d")
     return rec
 
 
@@ -319,6 +336,21 @@ def merge_state(old, new):
         lasts = [float(x.get("lastWrongAt", 0) or 0) for x in (o, n)]
         if any(lasts):
             merged["lastWrongAt"] = max(lasts)
+        # 排期字段以 ts 较新记录为准（pick 已带）；reviews 简史合并去重
+        seen_rev, reviews = set(), []
+        for r in list(o.get("reviews") or []) + list(n.get("reviews") or []):
+            if not isinstance(r, dict):
+                continue
+            rk = "|".join(str(r.get(k) or "") for k in
+                          ("ts", "date", "result", "hintLevel", "variantQid"))
+            if rk in seen_rev:
+                continue
+            seen_rev.add(rk)
+            reviews.append(r)
+        reviews.sort(key=lambda r: (float(r.get("ts") or 0), str(r.get("date") or "")))
+        merged["reviews"] = reviews[-20:]
+        merged["lastReviewAt"] = max(float(o.get("lastReviewAt") or 0),
+                                      float(n.get("lastReviewAt") or 0))
         merged["hintUsed"] = bool(o.get("hintUsed") or n.get("hintUsed"))
         merged["revealed"] = bool(o.get("revealed") or n.get("revealed"))
         if o.get("legacyFixed") or n.get("legacyFixed"):
@@ -1178,8 +1210,8 @@ def drop_known_events(user, state):
 
 @app.post("/api/wrong-events")
 async def api_wrong_events_post(request: Request):
-    """孩子端上报错题事件。网站只收集、不判掌握；事件落表后由家长 Muse
-    拉去心语错题本空间入账。eventId 幂等：离线重发、双设备同报都不重复。"""
+    """孩子端上报答错/复练事件。站内按间隔排期复练，事件落表后由家长 Muse
+    拉去心语错题本空间同步。eventId 幂等：离线重发、双设备同报都不重复。"""
     u = current_user(request)
     if not u:
         return JSONResponse({"error": "unauthorized"}, status_code=401)
@@ -1197,18 +1229,36 @@ async def api_wrong_events_post(request: Request):
                 continue
             eid = str(ev.get("eventId") or "")[:128]
             qid = str(ev.get("qid") or "")[:128]
-            if not eid or not qid or ev.get("type") != "wrong":
+            if not eid or not qid or ev.get("type") not in ("wrong", "review"):
                 continue
-            payload = {
-                "eventId": eid, "type": "wrong", "qid": qid,
-                "uid": str(ev.get("uid") or "")[:64],
-                "kp": str(ev.get("kp") or "")[:64],
-                "q": str(ev.get("q") or "")[:2000],
-                "wrongAnswer": str(ev.get("wrongAnswer") or "")[:500],
-                "hintUsed": bool(ev.get("hintUsed")),
-                "revealed": bool(ev.get("revealed")),
-                "ts": float(ev.get("ts") or 0),
-            }
+            if ev.get("type") == "review":
+                # 站内复练结果：同步回空间记 recordReview，字段严格校验
+                if ev.get("result") not in ("pass", "fail"):
+                    continue
+                try:
+                    hint_level = int(ev.get("hintLevel"))
+                except (TypeError, ValueError):
+                    continue
+                if hint_level < 0 or hint_level > 3:
+                    continue
+                payload = {
+                    "eventId": eid, "type": "review", "qid": qid,
+                    "variantQid": str(ev.get("variantQid") or qid)[:128],
+                    "isVariant": bool(ev.get("isVariant")),
+                    "result": ev["result"], "hintLevel": hint_level,
+                    "ts": float(ev.get("ts") or 0),
+                }
+            else:
+                payload = {
+                    "eventId": eid, "type": "wrong", "qid": qid,
+                    "uid": str(ev.get("uid") or "")[:64],
+                    "kp": str(ev.get("kp") or "")[:64],
+                    "q": str(ev.get("q") or "")[:2000],
+                    "wrongAnswer": str(ev.get("wrongAnswer") or "")[:500],
+                    "hintUsed": bool(ev.get("hintUsed")),
+                    "revealed": bool(ev.get("revealed")),
+                    "ts": float(ev.get("ts") or 0),
+                }
             cur = conn.execute(
                 "INSERT OR IGNORE INTO wrong_events (event_id, user, payload, created_at)"
                 " VALUES (?, ?, ?, ?)",
@@ -1324,7 +1374,7 @@ async def api_state_reset(request: Request):
     except Exception:
         body = {}
     scope = str(body.get("scope") or "all")
-    # 错题收集箱孩子端不能清空：空间是唯一账本，清理只能家长来。
+    # 错题本孩子端不能清空，清理只能家长来（带墓碑）。
     if scope in ("wrong", "all") and not is_parent(u):
         return JSONResponse({"error": "unauthorized"}, status_code=403)
     state, _ = read_state(u["user"])

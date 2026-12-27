@@ -1,10 +1,10 @@
-/* 错题收集箱回归测试：网站只收集、不判掌握。
- * - 答错收进收集箱并产一条事件；同轮多次提交只计一轮、只产一条事件；
- * - 当场改对（无论看没看提示/解析）都不移除记录、不标已订正；
- * - 收集箱只读：无重做/看解析/移除/清空/已订正区，不摆答案；
- * - 非关卡模式（random）不写关卡星级；结算页只数本轮答错的题；
- * - 家长重置墓碑让旧记录/旧事件合并不回来；事件队列按 eventId 去重；
- * - 旧版 fixed/helped 转 legacy* 保留，不再清账。
+/* 错题本回归测试：站内间隔复练（与心语错题本空间同一套规则）。
+ * - 答错入账排期次日复练并产事件；同轮多次提交只计一轮、只产一条事件；
+ * - 关卡当场改对不推进排期、不清账；今日复练上限 5、未到期不能刷；
+ * - 复练优先同知识点变式；连过两次且一次变式零提示才攻克，
+ *   两次带提示 2 天后再练，未通过（放弃/错满3次）清零次日；
+ * - 选择题靠排除猜对不记零提示；review 模式不写星级、产 review 事件；
+ * - 非关卡模式不写星级；墓碑合并；存量记录补排期。
  *
  * 直接从 web/index.html 里抠出真实函数来跑，测的就是线上那份代码。
  * 用法：node _test_wrongbook.js
@@ -35,13 +35,15 @@ function grab(name) {
 const escLine = (src.match(/^const esc = .*$/m) || [null])[0];
 if (!escLine) throw new Error("页面里找不到 esc");
 
-const NAMES = ["mergeState", "cleanWrongRec", "wrongKeyOf", "wrongRec", "wrongAnswerText",
-               "addWrong", "updateWrongAttempt", "wrongList", "wrongAnswer", "labOf",
+const NAMES = ["dateKeyOf", "addDaysKey", "mergeState", "cleanWrongRec", "wrongKeyOf", "wrongRec",
+               "wrongAnswerText", "addWrong", "updateWrongAttempt", "wrongList", "findItemById",
+               "reviewItemFor", "dueWrongList", "todayReviewList", "recordReviewResult",
+               "wrongAnswer", "labOf", "failReviewItem", "skipQuestion", "nextQuestion",
                "bookNameOf", "wrongChapterIndex", "wrongGroups", "wrongGroupsHtml",
                "wrongItemHtml", "unitById", "viewWrong", "parsePages", "unitPages",
                "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz", "isCorrect", "submitAnswer"];
-const stubs = "function markDirty(){} function autoSyncStars(){} function replaceTop(){}" +
-              "function toast(){} function bumpToday(){} function render(){} function saveCache(){}" +
+const stubs = "const todayKey = () => dateKeyOf(Date.now()); function markDirty(){} function autoSyncStars(){} function replaceTop(){}" +
+              "function toast(){} function bumpToday(){} function render(){} function saveCache(){} function padSyncQ(){}" +
               "function flushWrongEvents(){} let WRONG_ALL_OPEN = false;" +
               "let WRONG_OPEN_GROUPS = new Set();";
 const code = escLine + "\n" + stubs + "\n" + NAMES.map(grab).join("\n") + "\n" +
@@ -55,7 +57,9 @@ const DB = {
       id: "u1-1", name: "整十数除法口算", chapter: "一 两、三位数除以两位数", pages: "P2",
       items: [
         { id: "q1", q: "2+3=?", a: "5", type: "input", opts: null, kp: "加法", sol: "解析甲", lab: "lab-1" },
-        { id: "q2", q: "10以内加减", a: 0, type: "choice", opts: ["选项甲", "选项乙"], kp: "加法", sol: "解析乙" }
+        { id: "q2", q: "10以内加减", a: 0, type: "choice", opts: ["选项甲", "选项乙"], kp: "加法", sol: "解析乙" },
+        { id: "q3", q: "4+4=?", a: "8", type: "input", opts: null, kp: "加法", sol: "解析丙", hint: "提示丙", hint2: "提示丙2" },
+        { id: "q4", q: "9-4=?", a: "5", type: "input", opts: null, kp: "减法", sol: "解析丁", hint: "提示丁", hint2: "提示丁2" }
       ]
     }]
   }]
@@ -144,17 +148,18 @@ show("题目搬家后轮次累加到旧记录", S.wrong["old-q9"].times === 2);
 /* ---- 5 收集箱只读 ---- */
 resetState();
 S.wrong = { q1: { id: "q1", uid: "u1-1", q: "2+3=?", a: "5", type: "input", opts: null,
-  sol: "解析甲", kp: "加法", lab: "lab-1", times: 2, wrongAnswer: "6", hintUsed: true, ts: 1 } };
+  sol: "解析甲", kp: "加法", lab: "lab-1", times: 2, wrongAnswer: "6", hintUsed: true, ts: 1,
+  consecutivePasses: 0, mastered: false, nextReviewDate: "2999-01-01", reviews: [], lastReviewAt: 0 } };
 let html = api.viewWrong();
 show("收集箱能看到题", html.indexOf("2+3=?") >= 0);
 show("收集箱按册和章节分组", html.indexOf("四年级上册 · 一 两、三位数除以两位数") >= 0);
-show("收集箱说明去 Muse 复练", html.indexOf("已收进心语错题本，去 Muse 里复练") >= 0);
-show("收集箱显示已收集计数", html.indexOf("1 题已收集") >= 0);
+show("错题页说明站内复练规则", html.indexOf("连过两次") >= 0 && html.indexOf("去 Muse") < 0);
+show("错题页显示今日待复练计数", html.indexOf("今日待复练") >= 0);
 show("收集箱不摆正确答案", html.indexOf("正确答案") < 0);
 show("收集箱不摆解析", html.indexOf("解析甲") < 0);
 show("收集箱无重做/看解析/移除/清空按钮",
      ["redo-", "reveal-wrong", "drop-wrong", "clear-wrong", "sub-wrong"].every(t => html.indexOf(t) < 0));
-show("收集箱无已订正区", html.indexOf("已订正") < 0);
+show("未到期不出现在今日复练", html.indexOf("开始今日复练") < 0);
 show("收集箱保留见理实验入口", html.indexOf("动手拆一拆") >= 0);
 
 /* ---- 6 旧版 fixed/helped 不清账 ---- */
@@ -201,12 +206,201 @@ api.finishQuiz();
 show("随机模式不写关卡星级", !S.units["__random__"] && Object.keys(S.units).length === 0);
 
 /* ---- 9 页面源码口径 ---- */
-show("首页计数是已收集口径", grab("viewHome").indexOf("已收集错题") >= 0);
+show("首页计数是今日待复练口径", grab("viewHome").indexOf("今日待复练") >= 0);
 show("设置页计数是已收集口径", grab("viewMe").indexOf("已收集错题") >= 0);
 show("设置页无清空错题按钮", grab("viewMe").indexOf("clear-wrong") < 0);
-show("结算页文案已收进心语错题本", grab("viewResult").indexOf("已收进心语错题本") >= 0);
+show("结算页文案已收进错题本", grab("viewResult").indexOf("已收进错题本") >= 0);
 show("结算页无重做错题入口", grab("viewResult").indexOf("redo-") < 0);
 show("答题页不再有订正成功清账文案", grab("viewQuiz").indexOf("订正成功") < 0);
+
+/* ---- 10 排期入账与今日复练 ---- */
+const TODAY = api.dateKeyOf(Date.now());
+const TOMORROW = api.addDaysKey(TODAY, 1);
+function dueRec(id, extra) {
+  return Object.assign({ id: id, uid: "u1-1", q: "2+3=?", a: "5", type: "input", opts: null,
+    sol: "解析甲", kp: "加法", times: 1, wrongAnswer: "6", ts: Date.now(),
+    lastWrongAt: Date.now(), consecutivePasses: 0, mastered: false,
+    nextReviewDate: TODAY, reviews: [], lastReviewAt: 0 }, extra || {});
+}
+function reviewQuiz(item) {
+  item.st = { val: "", choice: null, attempts: 0, wrong: 0, done: false, failed: false,
+              firstOk: false, hint: 0, revealed: false, reviewHintLevel: null };
+  quiz.items = [item]; quiz.idx = 0; quiz.mode = "review"; quiz.uid = item.uid || "u1-1"; quiz.result = null;
+  return item;
+}
+resetState();
+quizItem("q1", { val: "6" });
+api.submitAnswer();
+show("新答错排期次日复练", S.wrong.q1.nextReviewDate === TOMORROW && S.wrong.q1.consecutivePasses === 0 &&
+     S.wrong.q1.mastered === false, S.wrong.q1.nextReviewDate);
+show("未到期不进今日复练", api.todayReviewList().length === 0);
+quiz.items[0].st.val = "5";
+api.submitAnswer();   // 关卡当场改对
+show("关卡当场改对不推进排期", S.wrong.q1.nextReviewDate === TOMORROW &&
+     S.wrong.q1.consecutivePasses === 0 && (S.wrong.q1.reviews || []).length === 0);
+
+resetState();
+for (let i = 1; i <= 7; i++) S.wrong["w" + i] = dueRec("w" + i, { kp: "加法" });
+show("今日复练上限 5 道", api.todayReviewList().length === 5 && api.dueWrongList().length === 7);
+S.wrong.w1.nextReviewDate = TOMORROW;
+show("未到期不能提前刷", api.dueWrongList().every(w => w.id !== "w1"));
+
+/* 变式优先；gone 无变式不进今日 */
+resetState();
+S.wrong.q1 = dueRec("q1");
+let rit = api.reviewItemFor(S.wrong.q1);
+show("复练优先同知识点变式", rit && rit.isVariant === true && rit.id !== "q1" && rit.reviewFor === "q1",
+     rit && rit.id);
+S.wrong = { g1: dueRec("g1", { kp: "不存在的知识点", gone: true }) };
+show("gone 且无变式不进今日复练", api.todayReviewList().length === 0 && api.reviewItemFor(S.wrong.g1) === null);
+
+/* ---- 11 复练判定与排期推进 ---- */
+resetState();
+S.wrong.q1 = dueRec("q1");
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));   // 变式 q3，答案 8
+rit.st.val = String(rit.a);
+api.submitAnswer();
+show("变式零提示通过记 0 级", rit.st.reviewHintLevel === 0 && S.wrong.q1.consecutivePasses === 1);
+show("通过一次 3 天后再练", S.wrong.q1.nextReviewDate === api.addDaysKey(TODAY, 3), S.wrong.q1.nextReviewDate);
+show("复练产 review 事件", S.wrongEvents.length === 1 && S.wrongEvents[0].type === "review" &&
+     S.wrongEvents[0].qid === "q1" && S.wrongEvents[0].result === "pass" &&
+     S.wrongEvents[0].hintLevel === 0 && S.wrongEvents[0].isVariant === true);
+show("同日不能重复推进同一条",
+     api.recordReviewResult(rit, "pass", 0) === null && S.wrong.q1.consecutivePasses === 1);
+/* 模拟 3 天后第二次复练：变式轮换到 q2（选择题），独立做对 */
+S.wrong.q1.lastReviewAt = 0; S.wrong.q1.nextReviewDate = TODAY;
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+if (rit.type === "choice") rit.st.choice = rit.a; else rit.st.val = String(rit.a);
+api.submitAnswer();
+show("连过两次且一次变式零提示攻克", S.wrong.q1.mastered === true && S.wrong.q1.nextReviewDate === null);
+show("已攻克不进今日复练", api.todayReviewList().length === 0);
+
+/* 两次都带提示不攻克，2 天后再练 */
+resetState();
+S.wrong.q1 = dueRec("q1");
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+rit.st.hint = 1; rit.st.val = String(rit.a);
+api.submitAnswer();
+show("看提示通过记 1 级", rit.st.reviewHintLevel === 1 && S.wrong.q1.consecutivePasses === 1);
+S.wrong.q1.lastReviewAt = 0; S.wrong.q1.nextReviewDate = TODAY;
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+rit.st.hint = 2;
+if (rit.type === "choice") rit.st.choice = rit.a; else rit.st.val = String(rit.a);
+api.submitAnswer();
+show("再提示通过记 2 级", rit.st.reviewHintLevel === 2);
+show("连过两次都带提示不攻克", S.wrong.q1.mastered === false &&
+     S.wrong.q1.nextReviewDate === api.addDaysKey(TODAY, 2), S.wrong.q1.nextReviewDate);
+
+/* 未通过：放弃与错满 3 次 */
+resetState();
+S.wrong.q1 = dueRec("q1", { consecutivePasses: 1 });
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+api.failReviewItem(rit, rit.st);
+show("放弃判未通过清零次日", S.wrong.q1.consecutivePasses === 0 &&
+     S.wrong.q1.nextReviewDate === TOMORROW && rit.st.failed === true);
+show("未通过也产 review 事件", S.wrongEvents.some(e => e.type === "review" && e.result === "fail"));
+
+resetState();
+S.wrong.q1 = dueRec("q1");
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+for (let i = 0; i < 3; i++) {
+  if (rit.type === "choice") rit.st.choice = (rit.a + 1) % rit.opts.length;
+  else rit.st.val = "999";
+  api.submitAnswer();
+}
+show("错满 3 次自动判未通过", rit.st.failed === true && S.wrong.q1.consecutivePasses === 0 &&
+     S.wrong.q1.nextReviewDate === TOMORROW);
+
+/* 选择题靠排除猜对不记零提示；看解析记 3 级 */
+resetState();
+S.wrong.q4 = dueRec("q4", { q: "9-4=?", a: "5", kp: "减法", sol: "解析丁" });
+rit = reviewQuiz({ id: "q2", uid: "u1-1", q: "10以内加减", a: 0, type: "choice",
+  opts: ["选项甲", "选项乙"], kp: "加法", sol: "解析乙", hint: "提示乙", hint2: "提示乙2",
+  reviewFor: "q4", variantQid: "q2", isVariant: true });
+rit.st.choice = 1; api.submitAnswer();      // 先错一次排除
+rit.st.choice = 0; api.submitAnswer();      // 再猜对
+show("选择题排除猜对至少记 1 级", rit.st.reviewHintLevel === 1, String(rit.st.reviewHintLevel));
+show("猜对简史注明错后改对", (S.wrong.q4.reviews || []).some(r => r.note === "错后改对"));
+
+resetState();
+S.wrong.q1 = dueRec("q1");
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+rit.st.revealed = true; rit.st.val = String(rit.a);
+api.submitAnswer();
+show("看解析后通过记 3 级", rit.st.reviewHintLevel === 3);
+
+/* review 模式不写星级；已攻克再答错重新激活 */
+resetState();
+S.wrong.q1 = dueRec("q1");
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+rit.st.val = String(rit.a);
+api.submitAnswer();
+api.finishQuiz();
+show("review 模式不写关卡星级", Object.keys(S.units).length === 0);
+show("review 结算带复练摘要", !!quiz.result.reviewSummary && quiz.result.reviewSummary[0].pass === true);
+S.wrong.q1.mastered = true; S.wrong.q1.nextReviewDate = null; S.wrong.q1.consecutivePasses = 2;
+quizItem("q1", { val: "6" });
+api.submitAnswer();
+show("已攻克再答错重新激活次日复练", S.wrong.q1.mastered === false &&
+     S.wrong.q1.consecutivePasses === 0 && S.wrong.q1.nextReviewDate === TOMORROW);
+
+/* ---- 12 存量补排期与合并 ---- */
+resetState();
+S.wrong = { q1: { id: "q1", uid: "u1-1", q: "2+3=?", a: "5", type: "input", opts: null,
+  sol: "解析甲", kp: "加法", times: 1, fixed: true, ts: Date.now() - 86400000,
+  lastWrongAt: Date.now() - 86400000 } };
+const legacyDue = api.todayReviewList();
+show("存量记录补排期并到期", legacyDue.length === 1 && S.wrong.q1.legacyFixed === true &&
+     S.wrong.q1.nextReviewDate === TODAY, S.wrong.q1.nextReviewDate);
+const mergedReviews = api.mergeState(
+  { units: {}, wrong: { q1: dueRec("q1", { ts: 1000, consecutivePasses: 1,
+      reviews: [{ date: "2026-12-20", ts: 1000, result: "pass", hintLevel: 0, isVariant: true, variantQid: "q3" }] }) },
+    wrongEvents: [], wrongResetAt: 0, stats: { days: {} }, ts: 1000 },
+  { units: {}, wrong: { q1: dueRec("q1", { ts: 2000, consecutivePasses: 0,
+      nextReviewDate: TOMORROW,
+      reviews: [{ date: "2026-12-20", ts: 1000, result: "pass", hintLevel: 0, isVariant: true, variantQid: "q3" },
+                { date: "2026-12-23", ts: 2000, result: "fail", hintLevel: 1, isVariant: true, variantQid: "q2" }] }) },
+    wrongEvents: [], wrongResetAt: 0, stats: { days: {} }, ts: 2000 });
+show("合并排期以较新记录为准", mergedReviews.wrong.q1.consecutivePasses === 0 &&
+     mergedReviews.wrong.q1.nextReviewDate === TOMORROW);
+show("合并 reviews 去重保留两条", mergedReviews.wrong.q1.reviews.length === 2);
+show("复练提示按钮从开始可用", grab("viewQuiz").indexOf('quiz.mode === "review"') >= 0);
+show("错题页有开始今日复练入口", grab("viewWrong").indexOf("review-start") >= 0);
+show("错题页无删除清空入口",
+     ["drop-wrong", "clear-wrong", "reveal-wrong"].every(t => grab("viewWrong").indexOf(t) < 0));
+
+
+/* ---- 13 先跳过出口（不卡死） ---- */
+resetState();
+quizItem("q1", { val: "6" });
+quiz.items.push({ id: "q4", uid: "u1-1", q: "9-4=?", a: "5", type: "input", opts: null,
+  kp: "减法", sol: "解析丁", hint: "提示丁", hint2: "提示丁2",
+  st: { val: "", choice: null, attempts: 0, wrong: 0, done: false, firstOk: false, hint: 0, revealed: false } });
+api.submitAnswer();                    // 错 1 次
+show("错 1 次还不能跳过", (() => { const i0 = quiz.idx; api.skipQuestion(); return quiz.idx === i0; })());
+quiz.items[0].st.val = "7";
+api.submitAnswer();                    // 错 2 次
+api.skipQuestion();
+show("关卡错 2 次可跳过进下一题", quiz.idx === 1);
+show("跳过后错题已入账次日复练", S.wrong.q1.nextReviewDate === TOMORROW && S.wrong.q1.times === 1);
+show("跳过只产一条错题事件", S.wrongEvents.filter(e => e.type === "wrong").length === 1);
+quiz.items[1].st.val = "5";
+api.submitAnswer();
+api.finishQuiz();
+show("跳过计入本关错题", quiz.result.wrongIds.indexOf("q1") >= 0);
+show("跳过不影响一次答对数", quiz.result.firstOk === 1);
+
+resetState();
+S.wrong.q1 = dueRec("q1", { consecutivePasses: 1 });
+rit = reviewQuiz(api.reviewItemFor(S.wrong.q1));
+rit.st.val = "999"; api.submitAnswer();
+rit.st.val = "998"; api.submitAnswer();   // 复练错 2 次
+api.skipQuestion();
+show("复练跳过记未通过清零次日", S.wrong.q1.consecutivePasses === 0 &&
+     S.wrong.q1.nextReviewDate === TOMORROW && rit.st.failed === true && rit.st.skipped === true);
+show("复练跳过产 fail 事件", S.wrongEvents.some(e => e.type === "review" && e.result === "fail"));
+show("答题页有先跳过出口", grab("viewQuiz").indexOf("skip-question") >= 0);
+
 
 console.log(ok ? "ALL PASS" : "HAS FAILURE");
 process.exit(ok ? 0 : 1);
