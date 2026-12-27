@@ -16,6 +16,10 @@ services:
       # 家长口令。留空 = 首次打开网页时自行设置家长口令并创建孩子账号；
       # 设置后家长口令固定为此值，孩子账号由家长在「家长中心」里创建。
       APP_PASSCODE: "${APP_PASSCODE:-}"
+      # 错题事件导出令牌（可选）：设置后家长 Muse 可用 X-Ext-Token 头
+      # 拉 GET /api/ext/wrong-events 中转到心语错题本空间，免家长登录。
+      # 留空 = 导出接口只认家长 session。
+      MATH_EXT_TOKEN: "${MATH_EXT_TOKEN:-}"
       APP_DATA_DIR: "/app/data"
       TZ: "Asia/Shanghai"
     volumes:

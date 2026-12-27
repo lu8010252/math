@@ -455,7 +455,7 @@ let UNITS_BOOK = "up";        // 当前打开的关卡列表属于哪一册
 let LOADING = true;
 let ME = null;                 // 当前登录用户 {user,name,grade,grade_name,role,avatar}
 let BOOT = null;               // /api/bootstrap 结果
-let S = { units: {}, wrong: {}, stats: { days: {} }, ts: 0 };
+let S = { units: {}, wrong: {}, wrongEvents: [], wrongResetAt: 0, stats: { days: {} }, ts: 0 };
 let CACHE = { v: 2, current: "", users: {} };   // 本地缓存：多用户各自一份
 let stack = [];
 let quiz = null;
@@ -590,7 +590,7 @@ function loadCache() {
       CACHE = { v: 2, current: o.current || "", users: o.users };
     } else if (o.units) {
       // 旧版单用户存档迁移到 default 用户
-      CACHE = { v: 2, current: "default", users: { default: { units: o.units, wrong: o.wrong || {}, stats: o.stats || { days: {} }, ts: o.ts || 0 } } };
+      CACHE = { v: 2, current: "default", users: { default: { units: o.units, wrong: o.wrong || {}, wrongEvents: o.wrongEvents || [], wrongResetAt: o.wrongResetAt || 0, stats: o.stats || { days: {} }, ts: o.ts || 0 } } };
       saveCache();
     }
   } catch (e) { /* 缓存损坏则用空状态 */ }
@@ -604,7 +604,8 @@ function saveCache() {
 
 /* ---------------- 状态合并 ---------------- */
 function mergeState(a, b) {
-  const out = { units: {}, wrong: {}, stats: { days: {} }, ts: Math.max((a && a.ts) || 0, (b && b.ts) || 0) };
+  const out = { units: {}, wrong: {}, wrongEvents: [], wrongResetAt: 0, stats: { days: {} },
+                ts: Math.max((a && a.ts) || 0, (b && b.ts) || 0) };
   const au = (a && a.units) || {}, bu = (b && b.units) || {};
   for (const k of new Set([...Object.keys(au), ...Object.keys(bu)])) {
     const x = au[k] || {}, y = bu[k] || {};
@@ -615,11 +616,34 @@ function mergeState(a, b) {
       total: Math.max(x.total || 0, y.total || 0)
     });
   }
+  /* 家长重置错题的墓碑：重置时刻之前的旧记录/旧事件不许再合并回来，
+     否则另一台设备推一次旧状态，清空就白清了。 */
+  const resetAt = Math.max((a && a.wrongResetAt) || 0, (b && b.wrongResetAt) || 0);
+  out.wrongResetAt = resetAt;
   const aw = (a && a.wrong) || {}, bw = (b && b.wrong) || {};
   for (const k of new Set([...Object.keys(aw), ...Object.keys(bw)])) {
-    const x = aw[k] || {}, y = bw[k] || {};
+    const x = cleanWrongRec(Object.assign({}, aw[k] || {}));
+    const y = cleanWrongRec(Object.assign({}, bw[k] || {}));
     const pick = (y.ts || 0) >= (x.ts || 0) ? y : x;
-    out.wrong[k] = Object.assign({}, pick, { times: Math.max(x.times || 0, y.times || 0) });
+    if (resetAt && (pick.ts || 0) <= resetAt) continue;
+    const firsts = [x.firstWrongAt || 0, y.firstWrongAt || 0].filter(v => v);
+    out.wrong[k] = Object.assign({}, pick, {
+      times: Math.max(x.times || 0, y.times || 0),
+      firstWrongAt: firsts.length ? Math.min(...firsts) : (pick.firstWrongAt || pick.ts || 0),
+      lastWrongAt: Math.max(x.lastWrongAt || 0, y.lastWrongAt || 0),
+      hintUsed: !!(x.hintUsed || y.hintUsed),
+      revealed: !!(x.revealed || y.revealed)
+    });
+    if (x.legacyFixed || y.legacyFixed) out.wrong[k].legacyFixed = true;
+    if (x.legacyHelped || y.legacyHelped) out.wrong[k].legacyHelped = true;
+  }
+  /* 待上报错题事件队列：按 eventId 去重合并，离线不丢、重发不重复。 */
+  const seenEv = new Set();
+  for (const ev of [...((a && a.wrongEvents) || []), ...((b && b.wrongEvents) || [])]) {
+    if (!ev || !ev.eventId || seenEv.has(ev.eventId)) continue;
+    if (resetAt && (ev.ts || 0) <= resetAt) continue;
+    seenEv.add(ev.eventId);
+    out.wrongEvents.push(ev);
   }
   const ad = ((a && a.stats) || {}).days || {}, bd = ((b && b.stats) || {}).days || {};
   for (const k of new Set([...Object.keys(ad), ...Object.keys(bd)])) {
@@ -627,6 +651,14 @@ function mergeState(a, b) {
     out.stats.days[k] = { count: Math.max(x.count || 0, y.count || 0), ts: Math.max(x.ts || 0, y.ts || 0) };
   }
   return out;
+}
+/* 旧版 fixed/helped 是网站自己判的"已订正"，新逻辑不认这个清账含义：
+   转成 legacy* 保留，供空间首次导入时由家长 Muse 判断。 */
+function cleanWrongRec(rec) {
+  if (rec.fixed) rec.legacyFixed = true;
+  if (rec.helped) rec.legacyHelped = true;
+  delete rec.fixed; delete rec.helped; delete rec._show;
+  return rec;
 }
 function markDirty() {
   S.ts = Date.now();
@@ -691,9 +723,12 @@ function setSync(t) {
   if (el) el.textContent = syncMsg;
 }
 
-/* ---------------- 错题本 ---------------- */
-/* 错题记录可能挂在旧 id 上：题库换版后题目会搬家，服务端把现行位置记在 live 里。
-   所以按"现行题号"也要能找到那条记录，否则订正完了错题还赖在本子里不走。 */
+/* ---------------- 错题收集箱 ----------------
+   网站只收集错题、不判掌握：答对（无论看没看提示/解析）都不移除记录、
+   不标已订正。复练与攻克判定在心语错题本空间，孩子去 Muse 里做；
+   这里每次"新的一轮答错"产一条事件排队上报，家长 Muse 拉去空间入账。 */
+/* 错题记录可能挂在旧 id 上：题库换版后题目会搬家，服务端把现行位置记在 live 里，
+   按现行题号也要能找到那条记录，免得同一道题收两份。 */
 function wrongKeyOf(id) {
   if (!id) return null;
   if (S.wrong[id]) return id;
@@ -707,34 +742,79 @@ function wrongRec(id) {
   const key = wrongKeyOf(id);
   return key ? S.wrong[key] : null;
 }
-function addWrong(item, uid) {
-  // 再错一次就记回原来那条，不要多出一条重复记录
+function wrongAnswerText(item, st) {
+  if (item.type === "choice") return (item.opts || [])[st.choice] || "";
+  return String(st.val || "").trim();
+}
+/* 新的一轮答错：记一轮（同轮多次提交只计一次）、更新错答，并排一条事件。
+   ctx: { wrongAnswer, hintUsed, revealed } */
+function addWrong(item, uid, ctx) {
+  ctx = ctx || {};
+  const now = Date.now();
   const key = wrongKeyOf(item.id) || item.id;
-  const old = S.wrong[key] || {};
+  const old = cleanWrongRec(Object.assign({}, S.wrong[key] || {}));
   S.wrong[key] = Object.assign({}, old, {
     id: item.id, uid: uid, q: item.q, a: item.a, type: item.type,
     opts: item.opts || old.opts || null, sol: item.sol, kp: item.kp,
-    lab: item.lab || null, live: item.id,
-    times: (old.times || 0) + 1, fixed: false, helped: false, gone: false, updated: false, ts: Date.now()
+    lab: item.lab || old.lab || null, live: item.id,
+    wrongAnswer: ctx.wrongAnswer != null ? String(ctx.wrongAnswer) : (old.wrongAnswer || ""),
+    times: (old.times || 0) + 1,
+    firstWrongAt: old.firstWrongAt || old.ts || now,
+    lastWrongAt: now,
+    hintUsed: !!(old.hintUsed || ctx.hintUsed),
+    revealed: !!(old.revealed || ctx.revealed),
+    gone: false, updated: false, ts: now
   });
+  if (!Array.isArray(S.wrongEvents)) S.wrongEvents = [];
+  const ev = {
+    eventId: "w" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 10) + "-" + item.id,
+    type: "wrong", qid: item.id, uid: uid, kp: item.kp || "", q: item.q,
+    wrongAnswer: S.wrong[key].wrongAnswer,
+    hintUsed: !!ctx.hintUsed, revealed: !!ctx.revealed, ts: now
+  };
+  S.wrongEvents.push(ev);
+  return ev;
 }
-function fixWrong(id) {
-  // 答对了就标记订正：这题随后从错题本里消失
-  const key = wrongKeyOf(id);
-  if (key && S.wrong[key]) { S.wrong[key].fixed = true; S.wrong[key].ts = Date.now(); }
+/* 同一轮里后续提交/看提示/看解析：只更新错答与提示标记，不再计轮、不再产事件；
+   事件还排在队列里时一并更新，免得上报的是半截信息。 */
+function updateWrongAttempt(item, st) {
+  const rec = wrongRec(item.id);
+  if (!rec) return;
+  rec.wrongAnswer = wrongAnswerText(item, st);
+  if (st.hint > 0) rec.hintUsed = true;
+  if (st.revealed) rec.revealed = true;
+  rec.ts = Date.now();
+  const ev = (S.wrongEvents || []).filter(e => e.qid === item.id).pop();
+  if (ev) {
+    ev.wrongAnswer = rec.wrongAnswer;
+    ev.hintUsed = !!rec.hintUsed;
+    ev.revealed = !!rec.revealed;
+  }
 }
-/* 靠提示/解析才做对的：不算掌握，留在待订正里，只记一笔"看解析订正过" */
-function markHelped(id) {
-  const key = wrongKeyOf(id);
-  if (key && S.wrong[key]) { S.wrong[key].helped = true; S.wrong[key].ts = Date.now(); }
+let wrongFlushBusy = false;
+async function flushWrongEvents() {
+  if (!ME || wrongFlushBusy || !(S.wrongEvents || []).length) return;
+  wrongFlushBusy = true;
+  const sent = S.wrongEvents.slice();
+  try {
+    const r = await fetch("/api/wrong-events", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ events: sent })
+    });
+    if (r.ok) {
+      const done = new Set(sent.map(e => e.eventId));
+      S.wrongEvents = (S.wrongEvents || []).filter(e => !done.has(e.eventId));
+      saveCache();
+    }
+  } catch (e) { /* 离线就留在队列里，下次登录/答对/结算时再报 */ }
+  wrongFlushBusy = false;
 }
-/* 错题本只列"还没订正"的题：做对就自动消失；已订正的记录留着当历史 */
-function wrongList(pendingOnly) {
-  const all = Object.keys(S.wrong).map(k => S.wrong[k])
-    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  return pendingOnly ? all.filter(w => !w.fixed) : all;
+/* 收集箱全部记录（含旧版曾标已订正的），最新答错在前 */
+function wrongList() {
+  return Object.keys(S.wrong).map(k => S.wrong[k])
+    .sort((a, b) => (b.lastWrongAt || b.ts || 0) - (a.lastWrongAt || a.ts || 0));
 }
-/* 错题记录里的"正确答案"：选择题按选项序号取；题库已移除的记录一律不显示 */
+/* 题目本身的正确答案文本：答题页做对后亮答案用（收集箱里不摆答案） */
 function wrongAnswer(w) {
   if (!w || w.gone) return "";
   if (w.type === "choice") return (w.opts || [])[w.a] || "";
@@ -761,22 +841,6 @@ function closeLab() {
   if (box) box.hidden = true;
   if (frame) frame.src = "about:blank";
   document.body.classList.remove("no-scroll");
-}
-
-/* 题库已移除的错题别让孩子卡在死路上：找一道同一知识点的现行题顶上 */
-function substituteFor(w) {
-  if (!DB || !w || !w.kp) return null;
-  const used = new Set(Object.keys(S.wrong));
-  const pools = [[], []];
-  for (const b of DB.books || []) {
-    for (const u of b.units || []) {
-      for (const it of u.items || []) {
-        if (it.kp !== w.kp || used.has(it.id)) continue;
-        pools[it.type === w.type ? 0 : 1].push(Object.assign({}, it, { uid: u.id }));
-      }
-    }
-  }
-  return pools[0].length ? pools[0][0] : (pools[1].length ? pools[1][0] : null);
 }
 
 /* ---------------- 主题与头像 ---------------- */
@@ -955,7 +1019,7 @@ function viewHome() {
   const total = units.reduce((s, u) => s + (u.items || []).length, 0);
   const done = units.filter(u => S.units[u.id] && (S.units[u.id].firstOk || 0) > 0).length;
   const stars = units.reduce((s, u) => s + starsOf(u.id), 0);
-  const wrongN = wrongList(true).length;
+  const wrongN = wrongList().length;
   const pct = units.length ? done / units.length : 0;
   const perUnit = (DB.meta && DB.meta.per_unit) || 13;
   const bci = bookChapterInfo("up");
@@ -979,7 +1043,7 @@ function viewHome() {
     '<div class="hero-stats">' +
       '<div class="hstat"><b>' + done + '/' + units.length + '</b><span>已完成关卡</span></div>' +
       '<div class="hstat"><b>' + stars + '</b><span>获得星星</span></div>' +
-      '<div class="hstat"><b>' + wrongN + '</b><span>待订正</span></div>' +
+      '<div class="hstat"><b>' + wrongN + '</b><span>已收集错题</span></div>' +
       '<div class="hstat"><b>' + todayCount() + '</b><span>今日做题</span></div>' +
     '</div>' +
   '</div>' +
@@ -992,7 +1056,7 @@ function viewHome() {
   '</div>' +
   '<div class="sec-h"><span class="sec-n">2</span>我的学习</div>' +
   '<div class="grid2">' +
-    '<button class="mini" data-act="wrong">📕 错题本<small>' + wrongN + ' 题待订正</small></button>' +
+    '<button class="mini" data-act="wrong">📕 错题收集箱<small>' + wrongN + ' 题已收集，去 Muse 复练</small></button>' +
     '<button class="mini" data-act="random">🎲 随机练习<small>打乱 10 题</small></button>' +
     '<button class="mini" data-act="openbook" data-book="up">📖 打开课本<small>上册 ' + esc(bci.pages) + '</small></button>' +
     (dnOpen ? '<button class="mini" data-act="openbook" data-book="dn">📖 打开课本<small>下册 ' + esc(dci.pages) + '</small></button>' : '') +
@@ -1117,17 +1181,17 @@ function viewQuiz() {
 
   let fb = "";
   if (st.done) {
-    // 答对了才给答案：错题本里一直不给，做对了这里才亮出来
-    const helped = st.hint > 0 || st.revealed;
+    // 答对了才给答案；答错过的题已收进心语错题本，当场改对不算掌握，
+    // 复练和攻克判定去 Muse 里做，网站不自己清账。
     const tail = st.wrong > 0
-      ? (helped ? "但这题是看解析订正的，还留在错题本里，下次自己独立做对才算掌握" : "订正成功")
+      ? "这道题已收进心语错题本，去 Muse 里复练"
       : "一次就做对";
     fb = '<div class="fb fb-ok">答对了！' + tail + '</div>' +
          '<div class="sol"><b>正确答案：</b>' + esc(wrongAnswer(it)) + '\n<b>解析：</b>' + esc(it.sol) + '</div>';
   } else if (st.wrong === 1) {
     fb = '<div class="fb fb-warn">再想想，换个方法再试一次，别急。</div>';
   } else if (st.wrong >= 2) {
-    fb = '<div class="fb fb-bad">已经错两次了，看提示或看解析吧，然后自己订正一遍。</div>';
+    fb = '<div class="fb fb-bad">已经错两次了，看提示或看解析吧，然后自己再试一遍。这道题会收进心语错题本。</div>';
   }
   if (st.hint >= 1) fb += '<div class="fb fb-hint"><b>提示：</b>' + esc(it.hint) + '</div>';
   if (st.hint >= 2) fb += '<div class="fb fb-hint"><b>再提示：</b>' + esc(it.hint2) + '</div>';
@@ -1198,25 +1262,23 @@ function viewResult() {
       ringSvg(pct, 108, 12, "#1fb29a") +
       '<div><div class="res-stars">' + starHtml(r.stars) + '</div>' +
       '<div class="res-t">一次答对 ' + r.firstOk + ' / ' + r.total + ' 题</div>' +
-      '<div class="res-s">' + (r.stars === 3 ? "全对，3 星！" : r.stars === 2 ? "很棒，再练练就能满分" : r.stars === 1 ? "继续加油" : "别灰心，把错题重做一遍") + '</div></div>' +
+      '<div class="res-s">' + (r.stars === 3 ? "全对，3 星！" : r.stars === 2 ? "很棒，再练练就能满分" : r.stars === 1 ? "继续加油" : "别灰心，错题已收进心语错题本") + '</div></div>' +
     '</div>' +
     '<div class="res-actions">' +
       '<button class="btn btn-primary" data-act="retry">再做一次</button>' +
-      (r.wrongIds.length ? '<button class="btn" data-act="redo-unit-wrong">重做本关错题</button>' : '') +
-      '<button class="btn" data-act="wrong">错题本</button>' +
+      '<button class="btn" data-act="wrong">错题收集箱</button>' +
       '<button class="btn" data-act="back">返回关卡列表</button>' +
     '</div>';
   if (r.wrongIds.length) {
-    h += '<div class="u-meta" style="margin-top:6px">本关错题 ' + r.wrongIds.length + ' 道，已自动收进错题本</div><div class="wrong-list">';
+    h += '<div class="u-meta" style="margin-top:6px">本关错题 ' + r.wrongIds.length + ' 道，已收进心语错题本，去 Muse 里复练</div><div class="wrong-list">';
     r.wrongIds.forEach(id => {
       const w = S.wrong[wrongKeyOf(id) || id];
       if (!w) return;
       h += '<div class="wrong-item"><div class="wrong-q">' + esc(w.q) + '</div>' +
-        '<div class="wrong-a">' + (w.gone ? '题目已从题库移除' : '正确答案：' + esc(wrongAnswer(w))) + '</div>' +
-        '<div class="row" style="margin-top:8px">' +
-        (w.gone ? '' : '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(id) + '">重做这题</button>') +
-        (labOf(w) ? '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(id) + '">动手拆一拆</button>' : '') +
-        '</div></div>';
+        '<div class="wrong-a">' + (w.wrongAnswer ? '你的答案：' + esc(w.wrongAnswer) + ' · ' : '') +
+        (w.gone ? '题目已从题库移除' : '正确答案：' + esc(wrongAnswer(w))) + '</div>' +
+        (labOf(w) ? '<div class="row" style="margin-top:8px"><button class="btn btn-sm" data-act="lab-open" data-id="' + esc(id) + '">动手拆一拆</button></div>' : '') +
+        '</div>';
     });
     h += "</div>";
   }
@@ -1224,9 +1286,7 @@ function viewResult() {
   return h;
 }
 
-/* ---------------- 错题本 ---------------- */
-/* 已订正那栏是不是展开着：点开看解析后页面会重渲染，得记住展开状态 */
-let WRONG_FIXED_OPEN = false;
+/* ---------------- 错题收集箱（只读） ---------------- */
 /* 错题按"册 + 章节"分组：一眼看清是哪一章欠的账，列表也不会老长一串 */
 let WRONG_OPEN_GROUPS = new Set();
 let WRONG_ALL_OPEN = false;
@@ -1284,74 +1344,44 @@ document.addEventListener("toggle", (e) => {
     else WRONG_OPEN_GROUPS.delete(d.dataset.gkey);
   }
 }, true);
-/* 一道错题的卡片：待订正区和已订正区共用 */
+/* 一道已收集错题的卡片：只看不练，不摆答案/解析，复练去 Muse 里做 */
 function wrongItemHtml(w) {
   const u = unitById(w.uid);
-  const gone = !!w.gone;
   let h = '<div class="wrong-item card" style="margin-bottom:10px">' +
     '<div class="u-meta">' + esc(u ? u.name : (w.uid || "")) + ' · ' + esc(w.kp || "") + '</div>' +
     '<div class="wrong-q" style="margin-top:4px">' + esc(w.q) + '</div>';
-  if (gone) {
-    h += '<div class="wrong-a" style="color:var(--muted)">题目已从题库移除，答案与解析无法确认</div>';
-  } else {
-    // 错题本里只报"错了几次"，不直接摆答案：先自己想，做对了才给答案，
-    // 一上来就看到答案的话，孩子记住的是答案，不是怎么算。
-    h += '<div class="wrong-a">已错 ' + (w.times || 1) + ' 次' +
-      (w.fixed ? '，已订正' : (w.helped ? '，看解析订正过（下次自己独立做对才清账）' : '')) + '</div>';
-    if (w.updated) {
-      h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
-    }
+  h += '<div class="wrong-a">已收集 · 答错 ' + (w.times || 1) + ' 轮' +
+    (w.wrongAnswer ? ' · 你的答案：' + esc(w.wrongAnswer) : '') +
+    (w.hintUsed ? ' · 用过提示' : '') + (w.revealed ? ' · 看过解析' : '') + '</div>';
+  if (w.gone) {
+    h += '<div class="u-meta" style="color:var(--muted)">题目已从题库移除，题面留作收集记录</div>';
   }
-  h += '<div class="row" style="margin-top:8px">';
-  if (gone) {
-    // 题没了也不能让孩子卡住：给一道同一知识点的现行题顶上
-    if (substituteFor(w)) {
-      h += '<button class="btn btn-sm" data-act="sub-wrong" data-id="' + esc(w.id) + '">换一题练练（同一知识点）</button>';
-    }
-  } else {
-    h += '<button class="btn btn-sm" data-act="redo-one" data-id="' + esc(w.id) + '">重做</button>' +
-      '<button class="btn btn-sm" data-act="reveal-wrong" data-id="' + esc(w.id) + '">看解析</button>';
+  if (w.updated) {
+    h += '<div class="u-meta" style="color:var(--warn)">题目已更新，这里显示的是最新版</div>';
   }
   if (labOf(w)) {
-    h += '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(w.id) + '">动手拆一拆</button>';
+    h += '<div class="row" style="margin-top:8px">' +
+      '<button class="btn btn-sm" data-act="lab-open" data-id="' + esc(w.id) + '">动手拆一拆</button></div>';
   }
-  h += '<button class="btn btn-sm btn-danger" data-act="drop-wrong" data-id="' + esc(w.id) + '">移除</button>' +
-    '</div>' +
-    (!gone && w._show ? '<div class="sol">' + esc(w.sol || "") + '</div>' : '') +
-    '</div>';
-  return h;
+  return h + '</div>';
 }
 function viewWrong() {
-  const list = wrongList(true);                          // 待订正：做对后从这里消失
-  const fixedList = wrongList(false).filter(w => w.fixed); // 已订正：留着当复习记录
-  const goneCount = list.filter(w => w.gone).length;
+  const list = wrongList();
   let h = '<div class="topbar">' +
     '<button class="btn btn-ghost" data-act="back">‹ 返回</button>' +
-    '<div class="topbar-t">错题本</div><div class="topbar-r">' + list.length + ' 题待订正</div></div>';
-  if (!list.length) {
-    h += '<div class="card" style="text-align:center;color:var(--muted)">' +
-      (fixedList.length ? '没有待订正的题了，做错的都订正完啦！' : '错题本是空的，继续保持！') + '</div>';
-  } else {
-    h += '<div class="card" style="margin-bottom:12px"><div class="row">' +
-      '<button class="btn btn-primary" data-act="redo-all">全部重做</button>' +
-      '<button class="btn btn-sm" data-act="wrong-expand">' + (WRONG_ALL_OPEN ? '收起全部' : '展开全部') + '</button>' +
-      '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button></div>' +
-      '<div class="u-meta" style="margin-top:8px">答错的题目会自动收进来，<b>自己独立做对</b>后从这里消失、挪到下面「已订正」。' +
-      '靠提示或解析才做对的，算没掌握，会留在这一栏等下次自己独立做对。' +
-      '这里不直接给答案，先自己想；想不出来点「看解析」看思路，做对了才给答案。</div></div>';
-    if (goneCount) {
-      h += '<div class="card" style="margin-bottom:12px;border-color:var(--warn)">' +
-        '<div class="u-meta">其中 ' + goneCount + ' 道题的题目已从题库移除。旧答案不可信，留着只会把孩子再错一次，所以只能移除、不能重做。</div></div>';
-    }
-    // 按"册 + 章节"归类：一节一章，点开才展开题目
-    h += wrongGroupsHtml(list, "待");
+    '<div class="topbar-t">错题收集箱</div><div class="topbar-r">' + list.length + ' 题已收集</div></div>';
+  h += '<div class="card" style="margin-bottom:12px">' +
+    '<div class="u-meta">答错的题目会自动收进来。错题已收进心语错题本，去 Muse 里复练；' +
+    '这里只看收集记录，不重做、不判掌握，当场改对也不会从这里消失。</div>';
+  if (list.length) {
+    h += '<div class="row" style="margin-top:8px">' +
+      '<button class="btn btn-sm" data-act="wrong-expand">' + (WRONG_ALL_OPEN ? '收起全部' : '展开全部') + '</button></div>';
   }
-  // 已订正的题不删：留着当"错过什么"的记录，点开就能复习
-  if (fixedList.length) {
-    h += '<details class="card" style="margin-bottom:12px"' + (WRONG_FIXED_OPEN ? ' open' : '') + '>' +
-      '<summary style="cursor:pointer;font-weight:700">已订正 ' + fixedList.length + ' 道（自己独立做对过的题，点开可以复习）</summary>' +
-      '<div style="margin-top:10px">' + wrongGroupsHtml(fixedList, "订") + '</div>' +
-      '</details>';
+  h += '</div>';
+  if (!list.length) {
+    h += '<div class="card" style="text-align:center;color:var(--muted)">还没有收集到错题，继续保持！</div>';
+  } else {
+    h += wrongGroupsHtml(list, "收");
   }
   return h;
 }
@@ -1463,7 +1493,7 @@ function viewMe() {
   const units = allUnits();
   const done = units.filter(u => S.units[u.id] && (S.units[u.id].firstOk || 0) > 0).length;
   const stars = units.reduce((s, u) => s + starsOf(u.id), 0);
-  const wrongN = wrongList(true).length;
+  const wrongN = wrongList().length;
   let h = '<div class="topbar">' +
     '<button class="btn btn-ghost" data-act="back">‹ 返回</button>' +
     '<div class="topbar-t">我的设置</div><div class="topbar-r"></div></div>';
@@ -1476,7 +1506,7 @@ function viewMe() {
     '<div class="hero-stats" style="margin-top:12px;color:var(--ink)">' +
       '<div>关卡<b>' + done + '</b></div>' +
       '<div>星星<b>' + stars + '</b></div>' +
-      '<div>错题<b>' + wrongN + '</b></div>' +
+      '<div>已收集错题<b>' + wrongN + '</b></div>' +
       '<div>今日<b>' + todayCount() + '</b></div>' +
     '</div></div>';
 
@@ -1498,12 +1528,8 @@ function viewMe() {
 
   h += '<div class="sec-h"><span class="sec-n">3</span>清理进度</div>' +
     '<div class="card" style="margin-bottom:12px">' +
-    '<div class="u-meta" style="margin-bottom:10px">清理后不可恢复，请谨慎操作。</div>' +
-    '<div class="row">' +
-      '<button class="btn btn-danger" data-act="clear-wrong">清空错题本</button>' +
-      '<button class="btn btn-danger" data-act="reset-all">重置全部进度</button>' +
-    '</div>' +
-    '<div class="u-meta" style="margin-top:8px">单关进度可在关卡列表里用「重置本关」单独清除。</div></div>';
+    '<div class="u-meta">错题收集箱不能在这里清空，清理请家长在家长中心操作。' +
+    '单关进度可在关卡列表里用「重置本关」单独清除。</div></div>';
 
   h += '<div class="sec-h"><span class="sec-n">4</span>备份与账号</div>' +
     '<div class="card" style="margin-bottom:12px"><div class="row">' +
@@ -1540,7 +1566,7 @@ function viewParent() {
     '<div class="topbar-t">家长中心</div><div class="topbar-r"></div></div>';
   h += '<div class="card" style="margin-bottom:12px">' +
     '<div class="u-name" style="font-size:1.05em">孩子账号</div>' +
-    '<div class="u-meta">每个孩子有独立的进度、错题本和年级档位。</div>';
+    '<div class="u-meta">每个孩子有独立的进度、错题收集箱和年级档位。</div>';
   const kids = KIDS.filter(k => k.role === "child");
   if (!kids.length) {
     h += '<div class="u-meta" style="margin-top:8px">还没有孩子账号，用下面的表单加一个。</div>';
@@ -1579,7 +1605,7 @@ function startQuiz(uid, items, title, mode) {
   quiz = {
     uid: uid, title: title || (unitById(uid) || {}).name || "练习", mode: mode || "unit",
     items: items.map(it => ({
-      id: it.id, q: it.q, a: it.a, type: it.type, opts: it.opts || null,
+      id: it.id, uid: it.uid || uid, q: it.q, a: it.a, type: it.type, opts: it.opts || null,
       sol: it.sol, hint: it.hint, hint2: it.hint2, kp: it.kp,
       st: { val: "", choice: null, attempts: 0, wrong: 0, done: false, firstOk: false, hint: 0, revealed: false }
     })),
@@ -1625,13 +1651,20 @@ function submitAnswer() {
   if (ok) {
     st.done = true;
     st.firstOk = (st.attempts === 1);
-    // 看过提示/解析才做对的，不算真会：这题还留在错题本里，等下次独立做对再清账。
-    // 不然最难的题看一遍解析就"订正成功"，错题本会被自己清空。
-    if (st.hint > 0 || st.revealed) markHelped(it.id);
-    else fixWrong(it.id);
+    /* 答对不移除收集记录、不判掌握；只把本轮用没用提示/解析补记到记录与事件上，
+       然后把事件报上去。复练与攻克判定在心语错题本空间。 */
+    if (st.wrong > 0) { updateWrongAttempt(it, st); flushWrongEvents(); }
   } else {
     st.wrong += 1;
-    addWrong(it, quiz.uid);
+    if (st.wrong === 1) {
+      // 新的一轮答错才计一轮、产一条事件；同轮再错只更新错答
+      addWrong(it, it.uid || quiz.uid, {
+        wrongAnswer: wrongAnswerText(it, st),
+        hintUsed: st.hint > 0, revealed: st.revealed
+      });
+    } else {
+      updateWrongAttempt(it, st);
+    }
   }
   markDirty();
   render();
@@ -1646,9 +1679,8 @@ function finishQuiz() {
   let firstOk = 0, wrongIds = [];
   quiz.items.forEach(it => {
     if (it.st.firstOk) firstOk++;
-    // 这一关里当场订正掉的题不算"待订正"，结算页别再谎称它进了错题本
-    const rec = S.wrong[wrongKeyOf(it.id) || it.id];
-    if (it.st.wrong > 0 && !(rec && rec.fixed)) wrongIds.push(it.id);
+    // 本轮答错过的题都已收集（当场改对也算），结算页如实列出
+    if (it.st.wrong > 0 && wrongIds.indexOf(it.id) < 0) wrongIds.push(it.id);
   });
   let stars = 0;
   if (total > 0 && firstOk === total) stars = 3;
@@ -1656,8 +1688,8 @@ function finishQuiz() {
   else if (total > 0 && firstOk / total >= 0.6) stars = 1;
   const uid = quiz.uid;
   const prevStars = (S.units[uid] || {}).stars || 0;
-  // 随机练习不计入关卡进度
-  if (quiz.mode !== "random") {
+  // 只有正常关卡模式写关卡星级；随机等非关卡模式不污染进度与星星屋
+  if (quiz.mode === "unit") {
     const rec = S.units[uid] || {};
     S.units[uid] = {
       stars: Math.max(rec.stars || 0, stars), firstOk: Math.max(rec.firstOk || 0, firstOk),
@@ -1665,8 +1697,9 @@ function finishQuiz() {
     };
   }
   markDirty();
-  // 星级涨了就把新星星同步到星星屋
-  if (quiz.mode !== "random" && stars > prevStars) autoSyncStars();
+  flushWrongEvents();
+  // 星级涨了就把新星星同步到星星屋（仅关卡模式）
+  if (quiz.mode === "unit" && stars > prevStars) autoSyncStars();
   quiz.result = { uid: uid, title: quiz.title, total: total, firstOk: firstOk, stars: stars, wrongIds: wrongIds };
   replaceTop({ page: "result" });
 }
@@ -2259,7 +2292,7 @@ function importState() {
     rd.onload = () => {
       try {
         const o = JSON.parse(rd.result);
-        S = mergeState(S, { units: o.units || {}, wrong: o.wrong || {}, stats: o.stats || { days: {} }, ts: Date.now() });
+        S = mergeState(S, { units: o.units || {}, wrong: o.wrong || {}, wrongEvents: o.wrongEvents || [], wrongResetAt: o.wrongResetAt || 0, stats: o.stats || { days: {} }, ts: Date.now() });
         saveCache(); markDirty(); render();
         toast("已导入备份");
       } catch (e) { toast("文件格式不对"); }
@@ -2465,41 +2498,15 @@ document.addEventListener("click", ev => {
     return;
   }
   if (act === "submit") { submitAnswer(); return; }
-  if (act === "hint") { if (quiz) { quiz.items[quiz.idx].st.hint = 1; render(); } return; }
-  if (act === "hint2") { if (quiz) { quiz.items[quiz.idx].st.hint = 2; render(); } return; }
-  if (act === "reveal") { if (quiz) { quiz.items[quiz.idx].st.revealed = true; render(); } return; }
+  if (act === "hint") { if (quiz) { const it = quiz.items[quiz.idx]; it.st.hint = 1; updateWrongAttempt(it, it.st); saveCache(); render(); } return; }
+  if (act === "hint2") { if (quiz) { const it = quiz.items[quiz.idx]; it.st.hint = 2; updateWrongAttempt(it, it.st); saveCache(); render(); } return; }
+  if (act === "reveal") { if (quiz) { const it = quiz.items[quiz.idx]; it.st.revealed = true; updateWrongAttempt(it, it.st); saveCache(); render(); } return; }
   if (act === "next") { nextQuestion(); return; }
   if (act === "retry") {
     if (!quiz) return;
     if (quiz.mode === "random") { const items = randomItems(10); if (items.length) startQuiz("__random__", items, "随机练习", "random"); return; }
     const u = unitById(quiz.uid);
     if (u) startQuiz(u.id, u.items || [], u.name, "unit");
-    return;
-  }
-  if (act === "redo-unit-wrong") {
-    if (!quiz || !quiz.result) return;
-    const ids = quiz.result.wrongIds;
-    const items = ids.map(id => findItem(id)).filter(Boolean);
-    if (items.length) startQuiz(quiz.uid, items, "本关错题重做", "wrong");
-    return;
-  }
-  if (act === "redo-one") {
-    const id = t.dataset.id;
-    const item = findItem(id);
-    if (!item) { toast("题目已不在题库中"); return; }
-    startQuiz(item.uid || quiz?.uid || "", [item], "错题重做", "wrong");
-    return;
-  }
-  if (act === "redo-all") {
-    const all = wrongList(true);          // 只重做还没订正的
-    const items = all.map(w => findItem(w.id)).filter(Boolean);
-    const goneCount = all.filter(w => w.gone).length;
-    if (!items.length) {
-      toast(goneCount ? "错题本里的题都已从题库移除，无法重做" : "没有可重做的题");
-      return;
-    }
-    if (goneCount) toast("已跳过 " + goneCount + " 道已从题库移除的题");
-    startQuiz(items[0].uid || "", items, "错题重做", "wrong");
     return;
   }
   if (act === "lab-open") {
@@ -2510,43 +2517,9 @@ document.addEventListener("click", ev => {
   }
   if (act === "lab-close") { closeLab(); return; }
   if (act === "labs") { window.location.href = "/labs/"; return; }
-  if (act === "sub-wrong") {
-    const w = wrongRec(t.dataset.id);
-    if (!w) return;
-    const sub = substituteFor(w);
-    if (!sub) { toast("暂时没有同一知识点的题可以练"); return; }
-    startQuiz(sub.uid, [sub], "换一题练练", "random");
-    return;
-  }
   if (act === "wrong-expand") {
     WRONG_ALL_OPEN = !WRONG_ALL_OPEN;
     render();
-    return;
-  }
-  if (act === "reveal-wrong") {
-    const w = wrongRec(t.dataset.id);
-    if (w && !w.gone) { w._show = !w._show; WRONG_FIXED_OPEN = true; render(); }
-    return;
-  }
-  if (act === "drop-wrong") {
-    const id = wrongKeyOf(t.dataset.id) || t.dataset.id;
-    confirmBox("移除这道错题？", "移除后不再出现在错题本里。", "移除", () => {
-      delete S.wrong[id];
-      markDirty(); render(); toast("已移除");
-    });
-    return;
-  }
-  if (act === "clear-wrong") {
-    const all = wrongList(false).length;
-    const n = wrongList(true).length;
-    if (!all) { toast("错题本已经是空的"); return; }
-    confirmBox("清空错题本？", "将删除 " + n + " 道待订正错题" +
-      (all > n ? "（连同 " + (all - n) + " 道已订正记录）" : "") + "，清理后不可恢复。", "清空", async () => {
-      const r = await apiJson("/api/state/reset", { method: "POST", body: { scope: "wrong" } });
-      if (r.ok && r.data && r.data.state) S = r.data.state;
-      else S.wrong = {};
-      saveCache(); markDirty(); render(); toast("错题本已清空");
-    });
     return;
   }
   if (act === "reset-unit") {
@@ -2557,15 +2530,6 @@ document.addEventListener("click", ev => {
       if (r.ok && r.data && r.data.state) S = r.data.state;
       else delete S.units[uid];
       saveCache(); markDirty(); render(); toast("本关进度已重置");
-    });
-    return;
-  }
-  if (act === "reset-all") {
-    confirmBox("重置全部进度？", "所有关卡进度和错题本都会清空，清理后不可恢复。", "全部重置", async () => {
-      const r = await apiJson("/api/state/reset", { method: "POST", body: { scope: "all" } });
-      if (r.ok && r.data && r.data.state) S = r.data.state;
-      else { S.units = {}; S.wrong = {}; }
-      saveCache(); markDirty(); render(); toast("全部进度已重置");
     });
     return;
   }
@@ -2779,7 +2743,7 @@ document.addEventListener("click", ev => {
   }
   if (act === "kid-del") {
     const u = t.dataset.u;
-    confirmBox("删除账号 " + u + "？", "该账号的进度与错题本会一并删除，不可恢复。", "删除", async () => {
+    confirmBox("删除账号 " + u + "？", "该账号的进度与错题收集记录会一并删除，不可恢复。", "删除", async () => {
       const r = await apiJson("/api/users/" + encodeURIComponent(u), { method: "DELETE" });
       if (!r.ok) { toast("删除失败"); return; }
       toast("已删除");
@@ -2790,7 +2754,7 @@ document.addEventListener("click", ev => {
   }
   if (act === "kid-reset") {
     const u = t.dataset.u;
-    confirmBox("清空 " + u + " 的进度？", "关卡进度与错题本全部清空，不可恢复。", "清空", async () => {
+    confirmBox("清空 " + u + " 的进度？", "关卡进度与错题收集记录全部清空，不可恢复。", "清空", async () => {
       const r = await apiJson("/api/users/" + encodeURIComponent(u) + "/reset", { method: "POST" });
       if (!r.ok) { toast("操作失败"); return; }
       toast("已清空");
@@ -2843,22 +2807,6 @@ async function loadKids() {
   const r = await apiJson("/api/users");
   if (r.ok && r.data && r.data.users) KIDS = r.data.users;
 }
-function findItem(id) {
-  if (!DB) return null;
-  const w = wrongRec(id);
-  // 题库已移除的题不再回退到旧副本：旧副本的答案键不可信，重做只会再错一次
-  if (w && w.gone) return null;
-  // 错题记录可能指向题库里的另一个位置（题库换版后题目会搬家），按 live 找现行题目
-  const liveId = (w && w.live) ? w.live : ((w && w.id) ? w.id : id);
-  for (const b of DB.books) {
-    for (const u of b.units || []) {
-      const it = (u.items || []).find(x => x.id === liveId);
-      if (it) return Object.assign({}, it, { uid: u.id });
-    }
-  }
-  if (w) return { id: w.id, q: w.q, a: w.a, type: w.type, opts: w.opts, sol: w.sol, hint: "", hint2: "", kp: w.kp };
-  return null;
-}
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && quiz && current().page === "quiz") {
     const st = quiz.items[quiz.idx].st;
@@ -2896,8 +2844,8 @@ async function boot() {
 async function startData(skipPull) {
   if (!ME) return;
   const cached = CACHE.users[ME.user];
-  S = cached ? mergeState(cached, { units: {}, wrong: {}, stats: { days: {} }, ts: 0 })
-             : { units: {}, wrong: {}, stats: { days: {} }, ts: 0 };
+  S = cached ? mergeState(cached, { units: {}, wrong: {}, wrongEvents: [], wrongResetAt: 0, stats: { days: {} }, ts: 0 })
+             : { units: {}, wrong: {}, wrongEvents: [], wrongResetAt: 0, stats: { days: {} }, ts: 0 };
   try {
     const r = await fetch("/api/questions");
     if (!r.ok) throw new Error("bad status");
@@ -2913,6 +2861,7 @@ async function startData(skipPull) {
   resetHistory();
   if (!skipPull) await pullState();
   saveCache();
+  flushWrongEvents();   // 上次离线没报上去的错题事件，登录后补报
   loadSH();
   render();
 }

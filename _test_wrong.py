@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""错题本归一化实测：题库一更新，错题记录必须以现行题库为准。
+"""错题收集实测：归一化以现行题库为准 + 错题事件上报/家长导出/重置墓碑。
 
 背景：
 - 错题本里存的是"当时那道题"的完整副本（题干 / 答案键 / 解析）。
@@ -11,11 +11,14 @@
     python _test_wrong.py [BASE] [家长口令]
 BASE 默认 http://127.0.0.1:8000；口令默认取环境变量 APP_PASSCODE，再回退到 parent123。
 要在空数据目录上跑（脚本会首次初始化并建一个测试用孩子账号）。
+测 X-Ext-Token 时，起服务和跑脚本都要带同一个 MATH_EXT_TOKEN 环境变量；
+没带则跳过 token 用例（只验家长 session 与未授权拒绝）。
 """
 import http.cookiejar
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
@@ -34,12 +37,16 @@ def show(name, cond, detail=""):
     print(("[PASS] " if cond else "[FAIL] ") + name + ("  " + detail if detail else ""))
 
 
-def jreq(path, method="GET", data=None):
+def jreq(path, method="GET", data=None, op=None, headers=None):
     body = json.dumps(data).encode("utf-8") if data is not None else None
-    r = urllib.request.Request(BASE + path, data=body, method=method,
-                               headers={"Content-Type": "application/json"})
-    with opener.open(r, timeout=20) as resp:
-        return resp.status, json.loads(resp.read().decode("utf-8"))
+    hdrs = {"Content-Type": "application/json"}
+    hdrs.update(headers or {})
+    r = urllib.request.Request(BASE + path, data=body, method=method, headers=hdrs)
+    try:
+        with (op or opener).open(r, timeout=20) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8") or "{}")
 
 
 # ---------------------------------------------------------------- 初始化
@@ -84,7 +91,8 @@ ghost = {"id": "zz-9-99", "uid": "u1-1", "q": "这道题已经不在题库里了
          "a": 1, "type": "input", "sol": "旧解析", "times": 2, "fixed": False, "ts": 1700000000000}
 
 wrong = {
-    inp["id"]: dict(bad_inp, id=inp["id"], times=1, fixed=False, ts=1700000000000),
+    inp["id"]: dict(bad_inp, id=inp["id"], times=1, fixed=True, helped=True,
+                    wrongAnswer="旧错答", ts=1700000000000),
     cho["id"]: dict(bad_cho, id=cho["id"], times=1, fixed=False, ts=1700000000000),
     moved["id"]: dict(moved, times=1, fixed=False, ts=1700000000000),
     ghost["id"]: ghost,
@@ -134,6 +142,86 @@ st, r = jreq("/api/state", "POST", {"state": {"units": {}, "wrong": stale,
 rec = (r.get("state") or {}).get("wrong", {}).get(inp["id"]) or {}
 show("客户端推回陈旧副本时被再次纠正", rec.get("a") == inp.get("a"),
      "记录=%s 现行=%s" % (rec.get("a"), inp.get("a")))
+
+# ---------------------------------------------------------------- 错题事件
+# 孩子登录后上报事件：同一 eventId 重发不重复记
+cj_child = http.cookiejar.CookieJar()
+child_op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_child))
+st, me = jreq("/api/login", "POST", {"user": CHILD, "passcode": CHILD_PW}, op=child_op)
+show("孩子登录", st == 200 and me.get("user") == CHILD)
+
+ev = {"eventId": "test-ev-1", "type": "wrong", "qid": inp["id"], "uid": "u1-1",
+      "kp": inp.get("kp") or "", "q": inp["q"], "wrongAnswer": "孩子填的错答",
+      "hintUsed": True, "revealed": False, "ts": 1700000001000}
+st, r = jreq("/api/wrong-events", "POST", {"events": [ev]}, op=child_op)
+show("孩子上报错题事件", st == 200 and r.get("accepted") == 1, str(r))
+st, r = jreq("/api/wrong-events", "POST", {"events": [ev]}, op=child_op)
+show("同一 eventId 重发幂等去重",
+     st == 200 and r.get("accepted") == 0 and r.get("duplicates") == 1, str(r))
+anon_op = urllib.request.build_opener()
+st, r = jreq("/api/wrong-events", "POST", {"events": [ev]}, op=anon_op)
+show("未登录不能上报事件", st == 401, str(st))
+
+# 孩子先把存量收集记录（含旧版 fixed）同步上来，快照要能带出去供首次导入
+st, r = jreq("/api/state", "POST", {"state": {
+    "units": {}, "stats": {"days": {}}, "ts": 1700000001500,
+    "wrong": {inp["id"]: dict(inp, id=inp["id"], times=2, fixed=True,
+                              wrongAnswer="存量错答", ts=1700000001500)},
+    "wrongEvents": [], "wrongResetAt": 0}}, op=child_op)
+show("孩子同步存量收集记录", st == 200)
+
+# 家长导出：游标 + 快照（含旧 fixed 转 legacyFixed）
+st, r = jreq("/api/ext/wrong-events?since=0")
+evs = r.get("events") or []
+show("家长 session 可导出事件", st == 200 and len(evs) == 1 and evs[0].get("qid") == inp["id"], str(st))
+show("导出事件带孩子账号与错答",
+     bool(evs) and evs[0].get("user") == CHILD and evs[0].get("wrongAnswer") == "孩子填的错答")
+cursor = r.get("nextCursor") or 0
+st, r2 = jreq("/api/ext/wrong-events?since=%d" % cursor)
+show("游标之后无新事件", st == 200 and (r2.get("events") or []) == [] and r2.get("nextCursor") == cursor)
+snap = (r.get("snapshot") or {}).get(CHILD) or {}
+snap_rec = (snap.get("wrong") or {}).get(inp["id"]) or {}
+show("快照含孩子收集记录", bool(snap_rec), str(list((snap.get("wrong") or {}).keys())))
+show("快照里旧 fixed 已转 legacyFixed",
+     snap_rec.get("legacyFixed") is True and "fixed" not in snap_rec)
+# 家长自己 state 里的存量记录在家长快照外；legacy 转换在家长 state 读出时验
+st, r3 = jreq("/api/state", "GET")
+rec = ((r3.get("state") or {}).get("wrong") or {}).get(inp["id"]) or {}
+show("旧 fixed 转 legacyFixed 不再清账",
+     rec.get("legacyFixed") is True and "fixed" not in rec, str(rec.get("legacyFixed")))
+show("旧 helped 转 legacyHelped", rec.get("legacyHelped") is True and "helped" not in rec)
+
+# 导出鉴权：孩子 session / 未登录都拒绝；token 视环境变量
+st, r = jreq("/api/ext/wrong-events?since=0", op=child_op)
+show("孩子 session 不能导出", st == 403, str(st))
+st, r = jreq("/api/ext/wrong-events?since=0", op=anon_op)
+show("未登录不能导出", st == 403, str(st))
+ext_token = os.environ.get("MATH_EXT_TOKEN") or ""
+if ext_token:
+    st, r = jreq("/api/ext/wrong-events?since=0", op=anon_op,
+                 headers={"X-Ext-Token": ext_token})
+    show("X-Ext-Token 可导出（Muse 中转）", st == 200 and len(r.get("events") or []) == 1, str(st))
+    st, r = jreq("/api/ext/wrong-events?since=0", op=anon_op,
+                 headers={"X-Ext-Token": ext_token + "-wrong"})
+    show("错误 token 不能导出", st == 403, str(st))
+else:
+    print("[SKIP] 未设 MATH_EXT_TOKEN，跳过 token 用例")
+
+# 孩子不能清空收集箱；家长重置后旧状态合并不回来（墓碑）
+st, r = jreq("/api/state/reset", "POST", {"scope": "wrong"}, op=child_op)
+show("孩子不能清空错题收集箱", st == 403, str(st))
+old_child_state = {"units": {}, "stats": {"days": {}}, "ts": 1700000002000,
+                   "wrong": {inp["id"]: dict(inp, id=inp["id"], times=3, ts=1700000002000)},
+                   "wrongEvents": [dict(ev, eventId="test-ev-old")], "wrongResetAt": 0}
+st, r = jreq("/api/state", "POST", {"state": old_child_state}, op=child_op)
+show("孩子写入收集记录", st == 200 and inp["id"] in ((r.get("state") or {}).get("wrong") or {}))
+st, r = jreq("/api/users/%s/reset" % CHILD, "POST", {})
+show("家长重置孩子进度", st == 200 and r.get("ok"))
+st, r = jreq("/api/state", "POST", {"state": old_child_state}, op=child_op)
+merged_wrong = (r.get("state") or {}).get("wrong") or {}
+show("重置后旧收集记录合并不回来", inp["id"] not in merged_wrong, str(list(merged_wrong)))
+show("重置后旧事件合并不回来",
+     all(e.get("eventId") != "test-ev-old" for e in (r.get("state") or {}).get("wrongEvents") or []))
 
 print("ALL PASS" if ok else "HAS FAILURE")
 sys.exit(0 if ok else 1)

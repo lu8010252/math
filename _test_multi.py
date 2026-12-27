@@ -159,20 +159,19 @@ def main():
          s3b["state"]["units"]["u1-1"]["stars"] == 3 and s3b["user"] == "xiaoming",
          str(s3b["state"]["units"]))
 
-    # 7 清理进度
+    # 7 清理进度：错题收集箱孩子端不能清空（空间是唯一账本），单关可自己重置
     st, r = kid3.req("/api/state/reset", "POST", {"scope": "wrong"})
-    show("清空错题本成功", st == 200 and r.get("ok") and not r["state"].get("wrong"), f"status={st}")
+    show("孩子清空错题收集箱被拒", st == 403, f"status={st}")
     st, s3 = kid3.req("/api/state")
-    show("清空后错题本仍为空、关卡进度保留",
-         not s3["state"].get("wrong") and s3["state"]["units"]["u1-1"]["stars"] == 3,
+    show("被拒后收集记录与关卡进度都保留",
+         bool(s3["state"].get("wrong")) and s3["state"]["units"]["u1-1"]["stars"] == 3,
          str(s3["state"].get("wrong")))
 
     st, r = kid3.req("/api/state/reset", "POST", {"scope": "unit", "unit": "u1-1"})
     show("重置单关进度成功", st == 200 and "u1-1" not in r["state"].get("units", {}), f"status={st}")
 
     st, r = kid3.req("/api/state/reset", "POST", {"scope": "all"})
-    show("重置全部进度成功", st == 200 and not r["state"].get("units") and not r["state"].get("wrong"),
-         f"status={st}")
+    show("孩子重置全部进度被拒", st == 403, f"status={st}")
 
     # 8 家长管理
     st, us = admin.req("/api/users")

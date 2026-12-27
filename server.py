@@ -30,7 +30,11 @@ FastAPI + Python 内置 sqlite3，零前端构建工具。
   GET  /api/questions    -> 题库（按当前用户年级分档取题）
   GET  /api/state        -> 读取当前用户进度 / 星级 / 错题本
   POST /api/state        -> 合并写入（多设备实时同步）
-  POST /api/state/reset  -> 清理进度（all / wrong / unit）
+  POST /api/state/reset  -> 清理进度（unit 本人可清；all / wrong 仅家长）
+  POST /api/wrong-events -> 孩子端上报错题事件（eventId 幂等去重）
+  GET  /api/ext/wrong-events?since=<游标>
+                         -> 家长导出错题事件 + 各孩子收集快照（家长 session
+                            或 MATH_EXT_TOKEN 的 X-Ext-Token 头）
   GET  /api/health       -> 健康检查
 """
 import hashlib
@@ -196,6 +200,13 @@ def db():
             "CREATE TABLE IF NOT EXISTS kv ("
             " k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at REAL NOT NULL)"
         )
+        # 错题事件队列落表：网站只收集错题，复练与掌握判定在心语错题本空间，
+        # 家长 Muse 按游标拉这里的事件中转过去。event_id 唯一，重复上报不重复记。
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS wrong_events ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,"
+            " user TEXT NOT NULL, payload TEXT NOT NULL, created_at REAL NOT NULL)"
+        )
         # 旧库升级：补上主题列
         cols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "theme" not in cols:
@@ -232,7 +243,22 @@ def kv_set(key, value):
 
 
 def empty_state():
-    return {"units": {}, "wrong": {}, "stats": {"days": {}}, "ts": 0}
+    return {"units": {}, "wrong": {}, "wrongEvents": [], "wrongResetAt": 0,
+            "stats": {"days": {}}, "ts": 0}
+
+
+def clean_wrong_record(rec):
+    """旧版 fixed/helped 是网站自己判的"已订正"，新逻辑不再认这个清账含义：
+    转成 legacy* 字段保留，供空间首次导入时由家长 Muse 判断；_show 是旧版
+    看解析展开状态，不该再同步。"""
+    if not isinstance(rec, dict):
+        return rec
+    if rec.pop("fixed", None):
+        rec["legacyFixed"] = True
+    if rec.pop("helped", None):
+        rec["legacyHelped"] = True
+    rec.pop("_show", None)
+    return rec
 
 
 def read_state(user):
@@ -250,8 +276,13 @@ def read_state(user):
         data = empty_state()
     data.setdefault("units", {})
     data.setdefault("wrong", {})
+    data.setdefault("wrongEvents", [])
+    data.setdefault("wrongResetAt", 0)
     data.setdefault("stats", {"days": {}})
     data.setdefault("ts", 0)
+    if isinstance(data.get("wrong"), dict):
+        for rec in data["wrong"].values():
+            clean_wrong_record(rec)
     return data, row[1]
 
 
@@ -268,13 +299,46 @@ def merge_state(old, new):
         merged["total"] = max(int(o.get("total", 0) or 0), int(n.get("total", 0) or 0))
         out["units"][key] = merged
 
+    # 家长重置错题的墓碑：重置时刻之前的旧记录/旧事件不许再合并回来，
+    # 否则另一台设备推一次旧状态，清空就白清了。
+    reset_at = max(float(old.get("wrongResetAt", 0) or 0),
+                   float(new.get("wrongResetAt", 0) or 0))
+    out["wrongResetAt"] = reset_at
     for key in set(old.get("wrong", {})) | set(new.get("wrong", {})):
-        o = old.get("wrong", {}).get(key, {}) or {}
-        n = new.get("wrong", {}).get(key, {}) or {}
-        pick = n if float(n.get("ts", 0)) >= float(o.get("ts", 0)) else o
+        o = clean_wrong_record(dict(old.get("wrong", {}).get(key, {}) or {}))
+        n = clean_wrong_record(dict(new.get("wrong", {}).get(key, {}) or {}))
+        pick = n if float(n.get("ts", 0) or 0) >= float(o.get("ts", 0) or 0) else o
+        if float(pick.get("ts", 0) or 0) <= reset_at and reset_at:
+            continue
         merged = dict(pick)
         merged["times"] = max(int(o.get("times", 0) or 0), int(n.get("times", 0) or 0))
+        firsts = [float(x.get("firstWrongAt", 0) or 0) for x in (o, n)]
+        firsts = [x for x in firsts if x]
+        if firsts:
+            merged["firstWrongAt"] = min(firsts)
+        lasts = [float(x.get("lastWrongAt", 0) or 0) for x in (o, n)]
+        if any(lasts):
+            merged["lastWrongAt"] = max(lasts)
+        merged["hintUsed"] = bool(o.get("hintUsed") or n.get("hintUsed"))
+        merged["revealed"] = bool(o.get("revealed") or n.get("revealed"))
+        if o.get("legacyFixed") or n.get("legacyFixed"):
+            merged["legacyFixed"] = True
+        if o.get("legacyHelped") or n.get("legacyHelped"):
+            merged["legacyHelped"] = True
         out["wrong"][key] = merged
+
+    # 待上报错题事件队列：按 eventId 去重合并，离线设备回来不丢也不重复。
+    seen_events = set()
+    for ev in list(old.get("wrongEvents") or []) + list(new.get("wrongEvents") or []):
+        if not isinstance(ev, dict):
+            continue
+        eid = str(ev.get("eventId") or "")
+        if not eid or eid in seen_events:
+            continue
+        if reset_at and float(ev.get("ts", 0) or 0) <= reset_at:
+            continue
+        seen_events.add(eid)
+        out["wrongEvents"].append(ev)
 
     # 每日做题量：按日期取较大值，多设备合并不会互相覆盖
     od = (old.get("stats") or {}).get("days") or {}
@@ -455,13 +519,11 @@ def normalize_wrong(state):
         if rec.get("gone"):
             rec["gone"] = False
             changed = True
-        # updated 标记一旦置上就保留到这题被订正为止，避免"改好了但徽章立刻消失"
+        # updated 标记一旦置上就保留，避免"改好了但徽章立刻消失"
         if diff or moved:
+            if not rec.get("updated"):
+                changed = True
             rec["updated"] = True
-            changed = True
-        elif rec.get("updated") and rec.get("fixed"):
-            rec["updated"] = False
-            changed = True
         if rec.get("uid") != live.get("uid"):
             rec["uid"] = live.get("uid")
             changed = True
@@ -797,7 +859,7 @@ def child_stats(user):
     units = state.get("units", {})
     done = sum(1 for v in units.values() if int(v.get("firstOk", 0) or 0) > 0)
     stars = sum(int(v.get("stars", 0) or 0) for v in units.values())
-    wrong = sum(1 for w in state.get("wrong", {}).values() if not w.get("fixed"))
+    wrong = len(state.get("wrong", {}))
     return {
         "units_done": done, "units_total": len(units), "stars": stars,
         "wrong": wrong, "updated_at": updated,
@@ -1035,6 +1097,7 @@ def api_users_del(user: str, request: Request):
         conn.execute("DELETE FROM users WHERE user = ?", (user,))
         conn.execute("DELETE FROM state WHERE user = ?", (user,))
         conn.execute("DELETE FROM sessions WHERE user = ?", (user,))
+        conn.execute("DELETE FROM wrong_events WHERE user = ?", (user,))
         conn.commit()
     return {"ok": True}
 
@@ -1092,9 +1155,121 @@ def api_user_reset(user: str, request: Request):
     if user == PARENT_USER:
         return JSONResponse({"ok": False, "error": "不能重置家长账号"}, status_code=400)
     state = empty_state()
+    state["wrongResetAt"] = int(time.time() * 1000)
     state["ts"] = time.time()
     write_state(user, state)
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ 错题事件
+def drop_known_events(user, state):
+    """队列里已经落表的事件从状态里摘掉，免得合并时又被推回来反复上报。"""
+    queue = state.get("wrongEvents") or []
+    if not queue:
+        return state
+    with db() as conn:
+        known = {r[0] for r in conn.execute(
+            "SELECT event_id FROM wrong_events WHERE user = ?", (user,)).fetchall()}
+    if known:
+        state["wrongEvents"] = [e for e in queue
+                                if str((e or {}).get("eventId") or "") not in known]
+    return state
+
+
+@app.post("/api/wrong-events")
+async def api_wrong_events_post(request: Request):
+    """孩子端上报错题事件。网站只收集、不判掌握；事件落表后由家长 Muse
+    拉去心语错题本空间入账。eventId 幂等：离线重发、双设备同报都不重复。"""
+    u = current_user(request)
+    if not u:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    events = body.get("events") if isinstance(body, dict) else None
+    if not isinstance(events, list):
+        return JSONResponse({"ok": False, "error": "events 必须是数组"}, status_code=400)
+    accepted = duplicates = 0
+    with db() as conn:
+        for ev in events[:200]:
+            if not isinstance(ev, dict):
+                continue
+            eid = str(ev.get("eventId") or "")[:128]
+            qid = str(ev.get("qid") or "")[:128]
+            if not eid or not qid or ev.get("type") != "wrong":
+                continue
+            payload = {
+                "eventId": eid, "type": "wrong", "qid": qid,
+                "uid": str(ev.get("uid") or "")[:64],
+                "kp": str(ev.get("kp") or "")[:64],
+                "q": str(ev.get("q") or "")[:2000],
+                "wrongAnswer": str(ev.get("wrongAnswer") or "")[:500],
+                "hintUsed": bool(ev.get("hintUsed")),
+                "revealed": bool(ev.get("revealed")),
+                "ts": float(ev.get("ts") or 0),
+            }
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO wrong_events (event_id, user, payload, created_at)"
+                " VALUES (?, ?, ?, ?)",
+                (eid, u["user"], json.dumps(payload, ensure_ascii=False), time.time()),
+            )
+            if cur.rowcount:
+                accepted += 1
+            else:
+                duplicates += 1
+        conn.commit()
+    return {"ok": True, "accepted": accepted, "duplicates": duplicates}
+
+
+@app.get("/api/ext/wrong-events")
+def api_ext_wrong_events(request: Request):
+    """家长导出：since 游标之后的错题事件 + 各孩子当前收集快照。
+
+    鉴权二选一：家长 session，或环境变量 MATH_EXT_TOKEN 对应的 X-Ext-Token 头
+    （供 Muse 定时中转同步，免登录）。token 未设置时只认家长 session。
+    快照供首次导入存量错题：含旧版 legacyFixed 标记，入不入账由家长 Muse 判断。
+    """
+    ext_token = os.environ.get("MATH_EXT_TOKEN", "").strip()
+    header_token = request.headers.get("x-ext-token", "")
+    token_ok = bool(ext_token) and hmac.compare_digest(header_token, ext_token)
+    if not token_ok and not require_parent(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=403)
+    try:
+        since = int(request.query_params.get("since") or 0)
+    except ValueError:
+        since = 0
+    try:
+        limit = max(1, min(1000, int(request.query_params.get("limit") or 500)))
+    except ValueError:
+        limit = 500
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id, user, payload FROM wrong_events WHERE id > ?"
+            " ORDER BY id ASC LIMIT ?", (since, limit)).fetchall()
+    events = []
+    cursor = since
+    for rid, user, payload in rows:
+        try:
+            ev = json.loads(payload)
+        except Exception:
+            ev = {}
+        ev["cursor"] = rid
+        ev["user"] = user
+        events.append(ev)
+        cursor = rid
+    snapshot = {}
+    for u in list_users():
+        if u["role"] != "child":
+            continue
+        state, _ = read_state(u["user"])
+        normalize_wrong(state)
+        snapshot[u["user"]] = {
+            "name": u["name"], "grade": u["grade"],
+            "wrong": state.get("wrong") or {},
+            "wrongResetAt": state.get("wrongResetAt") or 0,
+        }
+    return {"ok": True, "events": events, "nextCursor": cursor, "snapshot": snapshot}
 
 
 # ------------------------------------------------------------------ 业务接口
@@ -1112,6 +1287,7 @@ def api_state(request: Request):
     if not u:
         return JSONResponse({"error": "unauthorized"}, status_code=401)
     state, updated = read_state(u["user"])
+    drop_known_events(u["user"], state)
     # 读出来就按现行题库校正错题副本（旧副本的答案键可能是错的），有变化就落库
     if normalize_wrong(state):
         updated = write_state(u["user"], state)
@@ -1130,6 +1306,7 @@ async def api_state_post(request: Request):
     incoming = body.get("state") or empty_state()
     old, _ = read_state(u["user"])
     merged = merge_state(old, incoming)
+    drop_known_events(u["user"], merged)
     # 合并后再校正：客户端可能带着更旧的副本推回来，以现行题库为准
     normalize_wrong(merged)
     merged["ts"] = time.time()
@@ -1147,15 +1324,22 @@ async def api_state_reset(request: Request):
     except Exception:
         body = {}
     scope = str(body.get("scope") or "all")
+    # 错题收集箱孩子端不能清空：空间是唯一账本，清理只能家长来。
+    if scope in ("wrong", "all") and not is_parent(u):
+        return JSONResponse({"error": "unauthorized"}, status_code=403)
     state, _ = read_state(u["user"])
     if scope == "wrong":
         state["wrong"] = {}
+        state["wrongEvents"] = []
+        state["wrongResetAt"] = int(time.time() * 1000)
     elif scope == "unit":
         unit = str(body.get("unit") or "")
         state["units"].pop(unit, None)
     else:
         state["units"] = {}
         state["wrong"] = {}
+        state["wrongEvents"] = []
+        state["wrongResetAt"] = int(time.time() * 1000)
     state["ts"] = time.time()
     write_state(u["user"], state)
     return {"ok": True, "scope": scope, "state": state}
