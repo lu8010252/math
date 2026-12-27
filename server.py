@@ -1272,6 +1272,23 @@ async def api_wrong_events_post(request: Request):
     return {"ok": True, "accepted": accepted, "duplicates": duplicates}
 
 
+@app.get("/api/ext/wrong-events/meta")
+def api_ext_wrong_events_meta(request: Request):
+    """免费探测：只回答 since 游标之后有没有新错题事件，不带任何内容。
+
+    供同步侧的本地脚本轮询，没新事件就不必唤醒同步任务。公开接口，
+    因此只回一个布尔，不回数量、用户和时间。
+    """
+    try:
+        since = int(request.query_params.get("since") or 0)
+    except ValueError:
+        since = 0
+    with db() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM wrong_events WHERE id > ? LIMIT 1", (since,)).fetchone()
+    return {"ok": True, "hasNew": row is not None}
+
+
 @app.get("/api/ext/wrong-events")
 def api_ext_wrong_events(request: Request):
     """家长导出：since 游标之后的错题事件 + 各孩子当前收集快照。

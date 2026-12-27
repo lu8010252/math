@@ -218,6 +218,13 @@ show("导出含复练事件字段完整",
      and revs[0].get("result") == "pass" and revs[0].get("hintLevel") == 0
      and revs[0].get("user") == CHILD, str(revs))
 
+# 免费探测：未登录可查有无新事件，但只回布尔不带内容
+st, r = jreq("/api/ext/wrong-events/meta?since=0", op=anon_op)
+show("探测接口报有新事件且不带内容",
+     st == 200 and r.get("hasNew") is True and "events" not in r and "snapshot" not in r, str(r))
+st, r = jreq("/api/ext/wrong-events/meta?since=999999", op=anon_op)
+show("探测接口游标之后无新事件", st == 200 and r.get("hasNew") is False, str(r))
+
 # 导出鉴权：孩子 session / 未登录都拒绝；token 视环境变量
 st, r = jreq("/api/ext/wrong-events?since=0", op=child_op)
 show("孩子 session 不能导出", st == 403, str(st))
