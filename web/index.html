@@ -964,13 +964,16 @@ function openLab(id, title) {
   const t = $("#labTitle");
   if (t) t.textContent = "动手拆一拆 · " + (title || "");
   box.hidden = false;
-  document.body.classList.add("no-scroll");
+  syncScrollLock();
+  pushHistory({ m: "lab", d: stack.length });   // 占一条历史，返回键先关实验
 }
-function closeLab() {
+function closeLab(fromPop) {
   const box = $("#labbox"), frame = $("#labFrame");
   if (box) box.hidden = true;
   if (frame) frame.src = "about:blank";
-  document.body.classList.remove("no-scroll");
+  syncScrollLock();
+  /* 自己点关闭按钮时把占的那条历史也退掉；由返回键触发时已经退过了 */
+  if (!fromPop) { try { history.back(); } catch (e) {} }
 }
 
 /* ---------------- 主题与头像 ---------------- */
@@ -1080,9 +1083,10 @@ function askQuitQuiz(onOk) {
 window.addEventListener("popstate", (ev) => {
   const st = ev.state || {};
   /* 前进到浮层条目上：不用管，浮层关着就关着 */
-  if (st.m === "ov") return;
+  if (st.m === "ov" || st.m === "lab") return;
   /* 浮层开着就先关浮层，页面栈不动 —— 再按一次返回才退页面 */
   if (!$("#viewer").hidden) { closeViewer(true); return; }
+  if (!$("#labbox").hidden) { closeLab(true); return; }
   if (PAD.full) { padGoFull(false, true); return; }
   const d = st.d || 1;
   /* 已经确认要退出答题页：这是我方触发的 back，按层数对齐即可 */
@@ -1099,11 +1103,37 @@ window.addEventListener("popstate", (ev) => {
   if (setStackDepth(d)) render();
 });
 
+/* ---------------- 滚动：别把人弹回顶部 ---------------- */
+/* 以前 render() 一律 window.scrollTo(0,0)：孩子每答一题就被拽回页首，
+   平板上就像"页面滑不下去"。现在只有真换了页面 / 换了题目才回顶部，
+   同一页里的重渲染（答题反馈、展开折叠、看解析）保持原来的滚动位置。 */
+let lastViewKey = null;
+function viewKeyOf() {
+  const c = current();
+  let k = c.page || "home";
+  if (c.page === "quiz") k += "|" + (quiz ? quiz.uid : "") + "|" + (quiz ? quiz.idx : 0);
+  else if (c.page === "book" || c.page === "units") k += "|" + (c.book || "");
+  else if (c.page === "result") k += "|" + (quiz && quiz.result ? quiz.result.uid : "");
+  return k;
+}
+/* 页面滚动锁：课本查看器 / 见理实验 / 草稿板全屏可能叠着开，
+   以前共用一个 body.no-scroll，谁先关就把锁解掉，容易剩下"滑不动"的死页面。
+   这里改成按真实界面状态算：还有浮层开着才锁，关掉了一定恢复滚动。 */
+function syncScrollLock() {
+  const v = $("#viewer"), l = $("#labbox");
+  const locked = (v && !v.hidden) || (l && !l.hidden) || !!PAD.full;
+  document.body.classList.toggle("no-scroll", locked);
+}
+
 function render() {
   const c = current();
   const app = $("#app");
+  const key = viewKeyOf();
+  const sameView = lastViewKey !== null && lastViewKey === key;
+  const keepY = sameView ? (window.scrollY || window.pageYOffset || 0) : 0;
   if (LOADING && c.page === "home") {
     app.innerHTML = '<div class="card" style="text-align:center;color:var(--muted)">题库加载中…</div>';
+    lastViewKey = key;
     return;
   }
   let html = "";
@@ -1118,7 +1148,14 @@ function render() {
   else if (c.page === "parent") html = viewParent();
   app.innerHTML = html;
   if (c.page === "quiz") { bindQuiz(); padRestore(); padSyncQ(); }
-  window.scrollTo(0, 0);
+  if (sameView) {
+    /* 同一视图里重渲染：把滚动位置放回去，孩子刚答完题不会莫名其妙被弹回顶部 */
+    window.scrollTo(0, keepY);
+  } else {
+    window.scrollTo(0, 0);
+  }
+  lastViewKey = key;
+  syncScrollLock();
 }
 
 /* ---------------- 视图辅助 ---------------- */
@@ -1866,6 +1903,7 @@ function submitAnswer() {
     }
     markDirty();
     render();
+    scrollQuizFeedback();
     return;
   }
   if (ok) {
@@ -1888,6 +1926,15 @@ function submitAnswer() {
   }
   markDirty();
   render();
+  /* 答完把反馈推到眼前，不然孩子看不到"答对了 / 再想想" */
+  scrollQuizFeedback();
+}
+/* 把刚出现的反馈（答对 / 答错 / 提示）滚进视野，不动整页位置 */
+function scrollQuizFeedback() {
+  const fb = document.querySelector(".q-card .fb, .q-card .sol");
+  if (!fb || !fb.scrollIntoView) return;
+  try { fb.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  catch (e) { try { fb.scrollIntoView(false); } catch (e2) {} }
 }
 /* 先跳过（错 2 次后出现）：不逼孩子乱猜卡死。
    关卡/随机：错题首次答错时已入账排期，跳过记本轮答错，结算计入本关错题；
@@ -1974,7 +2021,7 @@ function openViewer(book, pages, idx) {
   V.idx = Math.max(0, Math.min(V.pages.length - 1, idx || 0));
   V.zoom = 1; V.tx = 0; V.ty = 0;
   $("#viewer").hidden = false;
-  document.body.classList.add("no-scroll");
+  syncScrollLock();
   showPage();
   pushHistory({ m: "ov", d: stack.length });   // 占一条历史，返回键先关查看器
 }
@@ -1993,7 +2040,7 @@ function showPage() {
 function closeViewer(fromPop) {
   $("#viewer").hidden = true;
   $("#vImg").src = "";
-  document.body.classList.remove("no-scroll");
+  syncScrollLock();
   ptrs.clear(); pinch = null; drag = null;
   /* 自己点关闭按钮时把占的那条历史也退掉；由返回键触发时已经退过了 */
   if (!fromPop) { try { history.back(); } catch (e) {} }
@@ -2492,7 +2539,7 @@ function padGoFull(on, fromPop) {
   PAD.full = on;
   const f = $("#padFull");
   f.hidden = !on;
-  document.body.classList.toggle("no-scroll", on);
+  syncScrollLock();
   if (on) {
     padLoad();
     const qEl = $("#padFullQ");

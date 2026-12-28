@@ -41,11 +41,13 @@ const NAMES = ["dateKeyOf", "addDaysKey", "mergeState", "cleanWrongRec", "wrongK
                "wrongAnswer", "labOf", "failReviewItem", "skipQuestion", "nextQuestion",
                "bookNameOf", "wrongChapterIndex", "wrongGroups", "wrongGroupsHtml",
                "wrongItemHtml", "unitById", "viewWrong", "parsePages", "unitPages",
-               "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz", "isCorrect", "submitAnswer"];
+               "bookIdOfUnit", "pageSrc", "viewQuiz", "finishQuiz", "isCorrect", "submitAnswer",
+               "scrollQuizFeedback"];
 const stubs = "const todayKey = () => dateKeyOf(Date.now()); function markDirty(){} function autoSyncStars(){} function replaceTop(){}" +
               "function toast(){} function bumpToday(){} function render(){} function saveCache(){} function padSyncQ(){}" +
               "function flushWrongEvents(){} let WRONG_ALL_OPEN = false;" +
-              "let WRONG_OPEN_GROUPS = new Set();";
+              "let WRONG_OPEN_GROUPS = new Set();" +
+              "const document = { querySelector: function(){ return null; } };";
 const code = escLine + "\n" + stubs + "\n" + NAMES.map(grab).join("\n") + "\n" +
              "return {" + NAMES.join(",") + "};";
 
