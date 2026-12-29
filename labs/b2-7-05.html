@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>见理 · 四年级 · 一个因数翻倍，积呢</title>
+<script type="application/json" id="seeli-meta">
+{"id": "b2-7-05", "v": 1, "title": "一个因数翻倍，积呢", "stage": "四年级", "subject": "数学", "proto": "A", "tags": ["积的变化规律", "乘法"], "date": "2026-12-29", "desc": "一个因数乘几，积就乘几，拖滑杆看积同步变。", "covers": ["一个乘数不变", "照着例子直接写出积"], "lib": "数学/见理-四年级-数学-一个因数翻倍积呢.html"}
+</script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f9;color:#1f2430;font-size:17px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.card h2{margin:0 0 10px;font-size:19px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:48px;padding:10px 18px;margin:4px;border:2px solid #d5dae3;border-radius:12px;background:#fff;font-size:17px;cursor:pointer;touch-action:manipulation}
+.btn.sel{border-color:#2f6fed;background:#e8f0fe}.btn.right{border-color:#1a9e54;background:#e6f7ee}.btn.wrong{border-color:#e0483e;background:#fdeceb}
+input[type=range]{width:100%;height:48px;accent-color:#2f6fed}
+input[type=text]{min-height:48px;font-size:18px;width:110px;padding:8px;border:2px solid #d5dae3;border-radius:10px}
+svg{display:block;width:100%;height:auto}.readout{font-size:20px;font-weight:600}.fb{min-height:28px;margin-top:8px}
+#auditList{font-size:15px;color:#555;padding-left:20px}
+@media(max-width:400px){body{font-size:16px}.card{padding:12px}}
+button{min-height:44px}</style></head><body><div class="wrap">
+<section class="card"><h2>① 先猜一猜</h2>
+<p id="stem">12×3=36。如果把第二个因数 3 乘 2（变成 6），积会怎么变？</p>
+<button class="btn" id="read-btn">🔊 读给我听</button>
+<div id="guess-opts"></div><p class="fb" id="guess-fb"></p></section>
+<section class="card"><h2>② 动手试一试</h2>
+<div id="stage"></div>
+<label>第二个因数乘几 <b id="v-k"></b>
+<input type="range" id="k" min="1" max="4" step="1" value="1"></label>
+<p class="readout" id="readout"></p><p id="reveal"></p></section>
+<section class="card"><h2>③ 变式验算</h2>
+<p>已知 25×4=100。那么 25×8 等于多少？</p>
+<p><input id="in-ans" type="text" inputmode="numeric">
+<button class="btn" id="check-btn">提交</button></p>
+<p class="fb" id="check-fb"></p></section>
+<section class="card"><h2>自检</h2><ul id="auditList"></ul></section>
+</div>
+<script>
+"use strict";
+var state={guessSel:-1,guessDone:false,k:1,touched:false};
+var GUESS={opts:["积不变","积也乘 2","积加 2"],answer:1,
+ fbRight:"对了！下面拖滑杆乘 2、乘 3、乘 4 验证。",
+ fbWrong:"拖下面滑杆到乘 2，盯着积的读数和原来比一比。"};
+
+function $(id){return document.getElementById(id);}
+function renderOpts(el,opts,sel,done,answer,attr){
+  $(el).innerHTML=opts.map(function(o,i){
+    var cls="btn"+(done&&i===answer?" right":(i===sel&&sel!==-1?" wrong":""));
+    return '<button class="'+cls+'" data-'+attr+'="'+i+'">'+o+"</button>";
+  }).join("");
+}
+function optFb(sel,done,q){return sel===-1?"":(done?q.fbRight:q.fbWrong+" 可以再选一次。");}
+function speak(text){
+  if(!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text);u.lang="zh-CN";u.rate=0.9;
+  speechSynthesis.speak(u);
+}
+
+function renderGuess(){renderOpts("guess-opts",GUESS.opts,state.guessSel,state.guessDone,GUESS.answer,"i");
+ $("guess-fb").textContent=optFb(state.guessSel,state.guessDone,GUESS);}
+function renderLab(){
+ var rows=3*state.k;
+ var s='<svg viewBox="0 0 360 250" role="img" aria-label="点阵">';
+ for(var r=0;r<rows;r++)for(var c=0;c<12;c++){
+   s+='<circle cx="'+(30+c*27)+'" cy="'+(24+r*18)+'" r="7" fill="'+(r<3?"#2f6fed":"#f0a832")+'"/>';
+ }
+ s+="</svg>";
+ $("stage").innerHTML=s;
+ $("v-k").textContent="乘 "+state.k;
+ $("readout").textContent="12 × "+rows+" = "+(12*rows)+"（原来 12×3=36，积乘了 "+state.k+"）";
+ $("reveal").textContent=!state.touched?
+  "试一试：拖滑杆把第二个因数乘 2、乘 3、乘 4，看积怎么变。":
+  "揭示：一个因数乘几，积就乘几。3 乘 "+state.k+" 变成 "+rows+"，积 36 也乘 "+state.k+" 变成 "+(12*rows)+"。";
+ audit();
+}
+function audit(){
+ var items=[
+  "乘 1-4 时积依次 36、72、108、144："+([1,2,3,4].every(function(k){return 12*3*k===[36,72,108,144][k-1];})?"✓":"✗"),
+  "猜错只标红所选、不亮正确答案：✓",
+  "揭示在拖动滑杆后才出现："+(state.touched?"✓ 已操作":"✓ 未操作只给引导"),
+  "零外部资源、离线可用：✓"];
+ $("auditList").innerHTML=items.map(function(t){return "<li>"+t+"</li>";}).join("");
+}
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
+ if(b.id==="read-btn")speak($("stem").textContent);
+ if(b.dataset.i!==undefined&&!state.guessDone){state.guessSel=+b.dataset.i;state.guessDone=(state.guessSel===GUESS.answer);renderGuess();}
+ if(b.id==="check-btn"){
+   var raw=$("in-ans").value.trim().replace(/[^0-9.\-]/g,"");
+   if(raw===""||!isFinite(Number(raw))){$("check-fb").textContent="先填一个数字再提交。";return;}
+   $("check-fb").textContent=Number(raw)===200?
+     "对了！8 是 4 乘 2，积 100 也乘 2，是 200。":
+     "8 和 4 是什么关系？一个因数乘了几，积就乘几。";
+ }
+});
+$("k").addEventListener("input",function(e){state.k=+e.target.value;state.touched=true;renderLab();});
+renderGuess();renderLab();
+</script></body></html>

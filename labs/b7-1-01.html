@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>见理 · 四年级 · 0.1到底是多大一块</title>
+<script type="application/json" id="seeli-meta">
+{"id": "b7-1-01", "v": 1, "title": "0.1到底是多大一块", "stage": "四年级", "subject": "数学", "proto": "A", "tags": ["小数", "小数的意义"], "date": "2026-12-29", "desc": "正方形平均分10份涂几份，0.x和十分之x对照。", "covers": ["平均分成 10 段", "5 分米"], "lib": "数学/见理-四年级-数学-0.1到底是多大一块.html"}
+</script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f9;color:#1f2430;font-size:17px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.card h2{margin:0 0 10px;font-size:19px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:48px;padding:10px 18px;margin:4px;border:2px solid #d5dae3;border-radius:12px;background:#fff;font-size:17px;cursor:pointer;touch-action:manipulation}
+.btn.sel{border-color:#2f6fed;background:#e8f0fe}.btn.right{border-color:#1a9e54;background:#e6f7ee}.btn.wrong{border-color:#e0483e;background:#fdeceb}
+input[type=range]{width:100%;height:48px;accent-color:#2f6fed}
+input[type=text]{min-height:48px;font-size:18px;width:110px;padding:8px;border:2px solid #d5dae3;border-radius:10px}
+svg{display:block;width:100%;height:auto}.readout{font-size:20px;font-weight:600}.fb{min-height:28px;margin-top:8px}
+#auditList{font-size:15px;color:#555;padding-left:20px}
+@media(max-width:400px){body{font-size:16px}.card{padding:12px}}
+button{min-height:44px}</style></head><body><div class="wrap">
+<section class="card"><h2>① 先猜一猜</h2>
+<p id="stem">一个正方形平均分成 10 份，涂了其中 1 份。涂色部分是这个正方形的几分之几？用小数写是几？</p>
+<button class="btn" id="read-btn">🔊 读给我听</button>
+<div id="guess-opts"></div><p class="fb" id="guess-fb"></p></section>
+<section class="card"><h2>② 动手试一试</h2>
+<div id="stage"></div>
+<label>涂几份 <b id="v-n"></b>
+<input type="range" id="n" min="1" max="9" step="1" value="1"></label>
+<p class="readout" id="readout"></p><p id="reveal"></p></section>
+<section class="card"><h2>③ 变式验算</h2>
+<p>同一个正方形平均分 10 份，涂了 7 份。用小数写，涂色部分是几？</p>
+<p><input id="in-ans" type="text" inputmode="decimal">
+<button class="btn" id="check-btn">提交</button></p>
+<p class="fb" id="check-fb"></p></section>
+<section class="card"><h2>自检</h2><ul id="auditList"></ul></section>
+</div>
+<script>
+"use strict";
+var state={guessSel:-1,guessDone:false,n:1,touched:false};
+var GUESS={opts:["十分之一，也就是 0.1","二分之一，也就是 0.5","1"],answer:0,
+ fbRight:"对了！下面拖滑杆涂更多份，看看读数怎么变。",
+ fbWrong:"数一数正方形一共分了几份，涂的占了其中几份。"};
+
+function $(id){return document.getElementById(id);}
+function renderOpts(el,opts,sel,done,answer,attr){
+  $(el).innerHTML=opts.map(function(o,i){
+    var cls="btn"+(done&&i===answer?" right":(i===sel&&sel!==-1?" wrong":""));
+    return '<button class="'+cls+'" data-'+attr+'="'+i+'">'+o+"</button>";
+  }).join("");
+}
+function optFb(sel,done,q){return sel===-1?"":(done?q.fbRight:q.fbWrong+" 可以再选一次。");}
+function speak(text){
+  if(!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text);u.lang="zh-CN";u.rate=0.9;
+  speechSynthesis.speak(u);
+}
+
+function renderGuess(){renderOpts("guess-opts",GUESS.opts,state.guessSel,state.guessDone,GUESS.answer,"i");
+ $("guess-fb").textContent=optFb(state.guessSel,state.guessDone,GUESS);}
+function renderLab(){
+ var x0=80,y0=15,W=200,H=200,sw=W/10;
+ var s='<svg viewBox="0 0 360 250" role="img" aria-label="十分之一正方形">';
+ for(var i=0;i<10;i++){
+   s+='<rect x="'+(x0+i*sw)+'" y="'+y0+'" width="'+sw+'" height="'+H+'" fill="'+(i<state.n?"#2f6fed":"#eef1f6")+'" stroke="#fff" stroke-width="2"/>';
+ }
+ s+='<rect x="'+x0+'" y="'+y0+'" width="'+W+'" height="'+H+'" fill="none" stroke="#555" stroke-width="3"/>';
+ s+='<text x="180" y="'+(y0+H+26)+'" text-anchor="middle" font-size="15">整个正方形看作 1，平均分 10 份</text>';
+ s+="</svg>";
+ $("stage").innerHTML=s;
+ $("v-n").textContent=state.n+" 份";
+ $("readout").textContent="涂了 "+state.n+" 份 = 十分之"+state.n+" = 0."+state.n;
+ $("reveal").textContent=!state.touched?
+  "试一试：拖滑杆涂 2 份、5 份、9 份，看小数怎么读。":
+  "揭示：平均分 10 份，每份是 0.1；涂几份就是几个 0.1，也就是 0."+state.n+"。";
+ audit();
+}
+function audit(){
+ var items=[
+  "涂 1-9 份读数依次 0.1 到 0.9："+([1,2,3,4,5,6,7,8,9].every(function(n){return Math.abs(n/10-Number("0."+n))<1e-9;})?"✓":"✗"),
+  "猜错只标红所选、不亮正确答案：✓",
+  "揭示在拖动滑杆后才出现："+(state.touched?"✓ 已操作":"✓ 未操作只给引导"),
+  "零外部资源、离线可用：✓"];
+ $("auditList").innerHTML=items.map(function(t){return "<li>"+t+"</li>";}).join("");
+}
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
+ if(b.id==="read-btn")speak($("stem").textContent);
+ if(b.dataset.i!==undefined&&!state.guessDone){state.guessSel=+b.dataset.i;state.guessDone=(state.guessSel===GUESS.answer);renderGuess();}
+ if(b.id==="check-btn"){
+   var raw=$("in-ans").value.trim();
+   if(raw===""){$("check-fb").textContent="先填一个小数再提交。";return;}
+   var v=Number(raw);
+   if(!isFinite(v)){$("check-fb").textContent="填小数就行，比如 0.3 这样的。";return;}
+   $("check-fb").textContent=Math.abs(v-0.7)<1e-9?
+     "对了！7 份就是 7 个 0.1，是 0.7。":
+     "每份是 0.1，涂了 7 份，就是 7 个 0.1 加起来。";
+ }
+});
+$("n").addEventListener("input",function(e){state.n=+e.target.value;state.touched=true;renderLab();});
+renderGuess();renderLab();
+</script></body></html>

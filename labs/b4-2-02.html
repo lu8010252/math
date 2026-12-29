@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>见理 · 四年级 · 和差问题先画两条线</title>
+<script type="application/json" id="seeli-meta">
+{"id": "b4-2-02", "v": 1, "title": "和差问题先画两条线", "stage": "四年级", "subject": "数学", "proto": "A", "tags": ["和差问题", "线段图", "移多补少"], "date": "2026-12-29", "desc": "和固定时拖差，双条形图看大数小数怎样一长一短。", "covers": ["一共有 49 千克", "甲筐比乙筐多 17 千克"], "lib": "数学/见理-四年级-数学-和差问题先画两条线.html"}
+</script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff8ec;color:#1f2937;font-size:17px;line-height:1.55}
+main{max-width:760px;margin:0 auto;padding:16px}h1{font-size:26px}h2{font-size:20px}
+.card{background:#fff;border:2px solid #f59e0b;border-radius:16px;padding:16px;margin:14px 0}
+button{min-height:44px;min-width:44px;padding:10px 16px;border:2px solid #2563eb;border-radius:12px;background:#fff;color:#1d4ed8;font-size:17px;cursor:pointer}
+button.sel{background:#dbeafe}.choices{display:grid;gap:10px}.fb{min-height:28px;font-weight:700}
+input[type=range]{width:100%;height:44px}input[type=number]{width:120px;min-height:44px;font-size:17px;padding:8px;border:2px solid #9ca3af;border-radius:10px}
+svg{display:block;width:100%;height:auto;background:#eff6ff;border-radius:14px}.readout{font-size:19px;font-weight:700}.hidden{display:none}
+</style></head><body><main>
+<h1>和差问题先画两条线</h1>
+<p id="prompt">两个数加起来是 20，大数比小数多 4。先猜一猜：大数是多少？</p>
+<button type="button" id="readBtn">读给我听</button>
+<section class="card"><h2>第一步：先猜</h2><div class="choices" id="opts"></div><p class="fb" id="gfb"></p></section>
+<section class="card"><h2>第二步：拖一拖，看两条线</h2>
+<p>两个数的和一直是 20。拖动滑杆改变差，看大数的条和小数的条怎样一长一短。橙色那一截是大数多出来的部分。</p>
+<svg viewBox="0 0 360 190" role="img" aria-label="双条形线段图">
+<text x="16" y="42" font-size="16">大数</text>
+<rect id="bigBar" x="76" y="18" height="34" rx="8" fill="#60a5fa"></rect>
+<rect id="extraBar" y="18" height="34" rx="8" fill="#f59e0b"></rect>
+<text id="bigText" x="84" y="41" font-size="16">？</text>
+<text x="16" y="102" font-size="16">小数</text>
+<rect id="smallBar" x="76" y="78" height="34" rx="8" fill="#34d399"></rect>
+<text id="smallText" x="84" y="101" font-size="16">？</text>
+<text id="diffText" x="76" y="160" font-size="16" fill="#7c2d12">多出来的部分是 4</text></svg>
+<label>差 <input id="diff" type="range" min="0" max="12" step="2" value="4"></label>
+<p class="readout" id="readout">先猜一猜，再拖滑杆看读数。</p></section>
+<section class="card hidden" id="reveal"><h2>第三步：原来如此</h2>
+<p><strong>大数等于（和加差）除以 2。</strong>把多出来的部分先补上，两个数就变成一样大的大数，所以除以 2。把橙色那截拿走，剩下的两条一样长，这就是移多补少。</p></section>
+<section class="card"><h2>第四步：变式验算</h2>
+<p>两个数加起来是 30，大数比小数多 6。大数是多少？</p>
+<input id="ans" type="number" inputmode="numeric"> <button type="button" id="check">检查</button>
+<p class="fb" id="afb"></p></section>
+<section class="card"><h2>页内自检</h2><ul id="auditList"></ul></section>
+</main><script>
+"use strict";
+var GUESS={opts:["10","12","16","24"],answer:1,
+clues:["线索：10 和 10 加起来是 20，可是它们一样大，差不是 4。再选一次。","",
+"线索：如果大数是 16，小数就是 4，它们差了 12，不是 4。再选一次。",
+"线索：大数不可能比两个数的和 20 还大。再选一次。"]};
+var moved=false;
+function $(id){return document.getElementById(id);}
+$("opts").innerHTML=GUESS.opts.map(function(o,i){return '<button type="button" data-i="'+i+'">'+o+"</button>";}).join("");
+$("opts").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
+ document.querySelectorAll("#opts button").forEach(function(x){x.classList.remove("sel");});b.classList.add("sel");
+ var i=+b.dataset.i;$("gfb").textContent=i===GUESS.answer?"你选好了。先别急着下结论，去拖滑杆验证。":GUESS.clues[i];});
+function draw(){var diff=+$("diff").value,big=(20+diff)/2,small=(20-diff)/2,unit=14;
+ $("bigBar").setAttribute("width",big*unit);$("smallBar").setAttribute("width",small*unit);
+ $("extraBar").setAttribute("x",76+small*unit);$("extraBar").setAttribute("width",diff*unit);
+ $("diffText").textContent="多出来的部分是 "+diff;
+ if(diff!==4){moved=true;$("reveal").classList.remove("hidden");
+  $("bigText").textContent=big;$("smallText").textContent=small;
+  $("readout").textContent="和是 20，差是 "+diff+"，大数是 "+big+"，小数是 "+small+"。";}}
+$("diff").addEventListener("input",draw);draw();
+$("check").addEventListener("click",function(){var v=Number($("ans").value);
+ $("afb").textContent=v===18?"对了。（30 加 6）除以 2 等于 18，小数是 12，合起来正好 30。":
+  v===24?"线索：24 是只做了 30 减 6。想一想，为什么还要除以 2？再试一次。":
+  v===15?"线索：15 和 15 一样大，差不是 6。再试一次。":"线索：先算和加差，再除以 2。再试一次。";});
+$("readBtn").addEventListener("click",function(){if(!("speechSynthesis" in window))return;
+ speechSynthesis.cancel();var u=new SpeechSynthesisUtterance("和差问题先画两条线。"+$("prompt").textContent);u.lang="zh-CN";speechSynthesis.speak(u);});
+function audit(){var items=[[!!JSON.parse($("seeli-meta").textContent).id,"课的身份已声明"],
+ [document.querySelectorAll("#opts button").length===4,"先猜有四个选项"],
+ [!!$("readBtn"),"有读给我听按钮"],[$("reveal").classList.contains("hidden")||moved,"揭示在操作后出现"]];
+ $("auditList").innerHTML=items.map(function(c){return "<li>"+(c[0]?"✓ ":"✗ ")+c[1]+"</li>";}).join("");
+ return items.every(function(c){return c[0];});}
+audit();
+</script></body></html>
