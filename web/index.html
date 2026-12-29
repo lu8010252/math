@@ -814,18 +814,17 @@ function addWrong(item, uid, ctx) {
   S.wrongEvents.push(ev);
   return ev;
 }
-/* 同一轮里后续提交/看提示/看解析：只更新错答与提示标记，不再计轮、不再产事件；
-   事件还排在队列里时一并更新，免得上报的是半截信息。 */
+/* 同一轮里后续提交/看提示/看解析/订正答对：只补记提示与解析标记，不再计轮、不再产事件。
+   wrongAnswer 保留本轮首答的错答，永不改写——订正答对时改写会把首答覆盖成正确答案，
+   错因就无从判断（2026-12-29 心语 4 道错题原错答因此丢失）。新一轮答错才由 addWrong 写新首答。 */
 function updateWrongAttempt(item, st) {
   const rec = wrongRec(item.id);
   if (!rec) return;
-  rec.wrongAnswer = wrongAnswerText(item, st);
   if (st.hint > 0) rec.hintUsed = true;
   if (st.revealed) rec.revealed = true;
   rec.ts = Date.now();
   const ev = (S.wrongEvents || []).filter(e => e.type === "wrong" && e.qid === item.id).pop();
   if (ev) {
-    ev.wrongAnswer = rec.wrongAnswer;
     ev.hintUsed = !!rec.hintUsed;
     ev.revealed = !!rec.revealed;
   }

@@ -98,13 +98,15 @@ quiz.items[0].st.val = "7";
 api.submitAnswer();   // 同轮第二次提交
 show("同轮再错不重复计轮", S.wrong.q1.times === 1, String(S.wrong.q1.times));
 show("同轮再错不产新事件", S.wrongEvents.length === 1);
-show("同轮再错更新错答", S.wrong.q1.wrongAnswer === "7" && S.wrongEvents[0].wrongAnswer === "7");
+show("同轮再错保留首答错答", S.wrong.q1.wrongAnswer === "6" && S.wrongEvents[0].wrongAnswer === "6");
 
 /* ---- 2 当场改对不清账（独立/看提示/看解析都一样） ---- */
 quiz.items[0].st.val = "5";
 api.submitAnswer();
 show("当场改对记录仍在", api.wrongList().length === 1);
 show("当场改对不标已订正", !S.wrong.q1.fixed && !S.wrong.q1.legacyFixed);
+show("订正答对不覆盖首答错答", S.wrong.q1.wrongAnswer === "6" && S.wrongEvents[0].wrongAnswer === "6",
+     S.wrong.q1.wrongAnswer);
 
 resetState();
 quizItem("q1", { val: "6" });
