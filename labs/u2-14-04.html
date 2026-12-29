@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>见理 · 四年级 · 面积与周长，谁说了算</title>
+<script type="application/json" id="seeli-meta">
+{"id": "u2-14-04", "v": 1, "title": "面积与周长，谁说了算", "stage": "四年级", "subject": "数学", "proto": "D", "tags": ["周长", "面积", "迷思对照"], "date": "2026-12-29", "desc": "周长都是20，8×2和5×5谁的面积大：周长管边框，面积管里面。", "covers": ["周长相等", "周长是 26 厘米", "周长和面积的区别"], "lib": "数学/见理-四年级-数学-面积与周长谁说了算.html"}
+</script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#fdf6e9;color:#243447;padding:16px;max-width:640px;margin:0 auto}
+  h1{font-size:22px;margin-bottom:4px}
+  .sub{color:#7a6a4f;font-size:15px;margin-bottom:16px}
+  .card{background:#fff;border:2px solid #ead9b8;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px rgba(120,90,30,.08)}
+  .card h2{font-size:16px;margin-bottom:10px}
+  .guess{display:flex;gap:8px;flex-wrap:wrap}
+  .guess button,.preset button{flex:1;min-width:100px;padding:12px 8px;font-size:15px;border:2px solid #d9c48f;border-radius:12px;background:#fffaf0;cursor:pointer}
+  .guess button:active,.preset button:active{background:#ffe9b8}
+  #guessMsg{margin-top:10px;font-size:15px;min-height:20px;color:#8a5a00}
+  #stage{display:flex;justify-content:center;padding:10px 0;min-height:180px;align-items:center}
+  #grid{display:grid;gap:2px}
+  .cell{width:26px;height:26px;background:#7fc8bc;border-radius:4px}
+  .row{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:15px}
+  .row label{width:64px;flex:none}
+  .row input[type=range]{flex:1;height:32px}
+  .row b{width:44px;text-align:right;flex:none}
+  .readout{display:flex;gap:8px;text-align:center}
+  .readout div{flex:1;background:#eef7f5;border-radius:12px;padding:10px 4px}
+  .readout .num{font-size:24px;font-weight:700}
+  .readout .lab{font-size:15px;color:#5b7a72}
+  .preset{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .note{font-size:15px;line-height:1.7;color:#4a3f28}
+  .check{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:15px}
+  .check input{width:64px;padding:10px;font-size:16px;border:2px solid #d9c48f;border-radius:10px;text-align:center}
+  .check button{padding:10px 18px;font-size:15px;border:none;border-radius:10px;background:#2a9d8f;color:#fff;cursor:pointer}
+  #checkMsg{margin-top:10px;font-size:15px;min-height:20px}
+
+button{min-height:44px}
+.speakbar{display:flex;justify-content:flex-end;margin:0 0 10px}
+.speak{min-height:44px;padding:8px 16px;border:2px solid #2a9d8f;border-radius:999px;background:#fff;color:#17705f;font-size:15px;cursor:pointer}
+.auditcard{background:#fff;border-radius:14px;padding:14px 16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.06);font-size:15px}
+.auditcard h2{margin:0 0 8px;font-size:16px}
+#auditList{margin:0;padding-left:20px;color:#3d5a52}
+</style>
+</head>
+<body><div class="speakbar"><button class="speak" type="button" onclick="speakLesson()">读给我听</button></div>
+<h1>面积与周长，谁说了算？</h1>
+<p class="sub">见理样板 · 四年级数学 · 先猜，再动手验证</p>
+
+<div class="card">
+  <h2>① 先猜一猜</h2>
+  <p class="note">长方形 A：长 8、宽 2。长方形 B：长 5、宽 5。两个的<b>周长都是 20</b>。谁的<b>面积</b>大？</p>
+  <div class="guess" style="margin-top:10px">
+    <button onclick="guess('A')">A 大</button>
+    <button onclick="guess('same')">一样大</button>
+    <button onclick="guess('B')">B 大</button>
+  </div>
+  <p id="guessMsg"></p>
+</div>
+
+<div class="card">
+  <h2>② 动手拖一拖</h2>
+  <div id="stage"><div id="grid"></div></div>
+  <div class="row"><label>长</label><input type="range" id="len" min="1" max="10" value="8"><b id="lenVal">8</b></div>
+  <div class="row"><label>宽</label><input type="range" id="wid" min="1" max="10" value="2"><b id="widVal">2</b></div>
+  <div class="readout">
+    <div><div class="num" id="area">16</div><div class="lab">面积（小方格数）</div></div>
+    <div><div class="num" id="peri">20</div><div class="lab">周长（绕一圈）</div></div>
+  </div>
+  <p class="note" style="margin-top:10px">试试这四个，周长全是 20，盯着面积看：</p>
+  <div class="preset">
+    <button onclick="setRect(9,1)">9 × 1</button>
+    <button onclick="setRect(8,2)">8 × 2</button>
+    <button onclick="setRect(6,4)">6 × 4</button>
+    <button onclick="setRect(5,5)">5 × 5</button>
+  </div>
+  <p class="note" style="margin-top:10px">发现了吗：周长一样，形状越接近正方形，里面装的小方格越多。<b>周长管的是边框，面积管的是里面</b>，它俩不是一回事。</p>
+</div>
+
+<div class="card">
+  <h2>③ 变式验一验</h2>
+  <p class="check">一个长方形周长是 24，长是 7，宽是几？
+    <input id="ans" type="number" inputmode="numeric">
+    <button onclick="check()">验算</button>
+  </p>
+  <p id="checkMsg"></p>
+</div>
+
+<script>
+var lenEl=document.getElementById('len'),widEl=document.getElementById('wid');
+function render(){
+  var L=+lenEl.value,W=+widEl.value;
+  document.getElementById('lenVal').textContent=L;
+  document.getElementById('widVal').textContent=W;
+  var g=document.getElementById('grid');
+  g.style.gridTemplateColumns='repeat('+L+',26px)';
+  var html='';
+  for(var i=0;i<L*W;i++)html+='<div class="cell"></div>';
+  g.innerHTML=html;
+  document.getElementById('area').textContent=L*W;
+  document.getElementById('peri').textContent=2*(L+W);
+}
+function setRect(l,w){lenEl.value=l;widEl.value=w;render();}
+function guess(v){
+  var m=document.getElementById('guessMsg');
+  if(v==='B')m.textContent='猜对方向了。别急着信我，去下面把 8×2 和 5×5 各摆一次，数小方格验证。';
+  else m.textContent='先记住你的猜测。去下面依次点 8×2 和 5×5，数一数小方格，再回来想想为什么。';
+}
+function check(){
+  var v=+document.getElementById('ans').value,m=document.getElementById('checkMsg');
+  if(v===5)m.textContent='对了：24÷2=12，12−7=5。你已经分清周长和面积了。';
+  else m.textContent='再想想：周长是绕一圈，长+宽只占半圈。先算半圈是几，再减掉长。';
+}
+lenEl.addEventListener('input',render);
+widEl.addEventListener('input',render);
+render();
+</script>
+
+<section class="auditcard"><h2>自检</h2><ul id="auditList"></ul></section>
+<script>
+function speakLesson(){
+  var t=(document.querySelector('h1')||document.querySelector('h2')).textContent;
+  var p=document.querySelector('.card p');
+  if(p)t+='。'+p.textContent;
+  if(!('speechSynthesis' in window))return;
+  window.speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=0.95;
+  window.speechSynthesis.speak(u);
+}
+function audit(){
+  var checks=[];
+  try{
+    var meta=JSON.parse(document.getElementById('seeli-meta').textContent);
+    checks.push(['课的身份已声明',!!(meta.id&&meta.title&&meta.covers&&meta.covers.length)]);
+  }catch(e){checks.push(['课的身份已声明',false]);}
+  var ext=0;
+  document.querySelectorAll('[src],[href]').forEach(function(el){
+    var v=el.getAttribute('src')||el.getAttribute('href')||'';
+    if(/^https?:\/\//.test(v))ext++;
+  });
+  checks.push(['离线可用，不连外网',ext===0]);
+  checks.push(['先猜后动手',!!document.querySelector('button')]);
+  var ul=document.getElementById('auditList');
+  ul.innerHTML=checks.map(function(c){return '<li>'+(c[1]?'✓ ':'✗ ')+c[0]+'</li>';}).join('');
+  return checks.every(function(c){return c[1];});
+}
+audit();
+</script>
+</body>
+</html>

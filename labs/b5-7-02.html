@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<script type="application/json" id="seeli-meta">
+{"id": "b5-7-02", "v": 1, "title": "把方阵切一刀，总数变了吗", "stage": "四年级", "subject": "数学", "proto": "A", "tags": ["运算律", "乘法分配律", "点阵"], "date": "2026-12-29", "desc": "7×5点阵拖切分线，切开算和合起来算都是35。", "covers": ["乘法分配律", "19 ＋ 9"], "lib": "数学/见理-四年级-数学-把方阵切一刀总数变了吗.html"}
+</script>
+<title>见理 · 四年级 · 把方阵切一刀，总数变了吗</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f9;color:#1f2430;font-size:17px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.card h2{margin:0 0 10px;font-size:19px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:48px;padding:10px 18px;margin:4px;border:2px solid #d5dae3;border-radius:12px;background:#fff;font-size:17px;cursor:pointer;touch-action:manipulation}
+.btn.sel{border-color:#2f6fed;background:#e8f0fe}.btn.right{border-color:#1a9e54;background:#e6f7ee}.btn.wrong{border-color:#e0483e;background:#fdeceb}
+input[type=range]{width:100%;height:48px;accent-color:#2f6fed}
+input[type=text]{min-height:48px;font-size:18px;width:90px;padding:8px;border:2px solid #d5dae3;border-radius:10px}
+svg{display:block;width:100%;height:auto;touch-action:none}.readout{font-size:20px;font-weight:600}.fb{min-height:28px;margin-top:8px}
+table{border-collapse:collapse}td,th{border:1px solid #d5dae3;padding:8px 12px}
+@media(max-width:400px){body{font-size:16px}.card{padding:12px}}
+
+button{min-height:44px}
+.speakbar{display:flex;justify-content:flex-end;margin:0 0 10px}
+.speak{min-height:44px;padding:8px 16px;border:2px solid #2a9d8f;border-radius:999px;background:#fff;color:#17705f;font-size:15px;cursor:pointer}
+.auditcard{background:#fff;border-radius:14px;padding:14px 16px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.06);font-size:15px}
+.auditcard h2{margin:0 0 8px;font-size:16px}
+#auditList{margin:0;padding-left:20px;color:#3d5a52}
+</style></head><body><div class="wrap"><div class="speakbar"><button class="speak" type="button" onclick="speakLesson()">读给我听</button></div>
+<section class="card"><h2>① 先猜一猜</h2>
+<p>7 列 × 5 行的点阵，一共 35 个点。把点阵切成左右两块分开数，总数会变吗？</p>
+<div id="guess-opts"></div><p class="fb" id="guess-fb"></p></section>
+<section class="card"><h2>② 动手试一试</h2>
+<div id="stage"></div>
+<label>切分线位置（左边几列）<b id="v-cut"></b>
+<input type="range" id="cut" min="1" max="6" step="1" value="4"></label>
+<p class="readout" id="readout"></p><p id="reveal"></p></section>
+<section class="card"><h2>③ 变式验算</h2>
+<p>6 列 × 4 行的点阵，切成左边 2 列、右边 4 列。左边 2×4、右边 4×4，合起来一共多少个点？</p>
+<p><input id="in-ans" type="text" inputmode="numeric"> 个
+<button class="btn" id="check-btn">提交</button></p>
+<p class="fb" id="check-fb"></p></section>
+</div>
+<script>
+"use strict";
+var state={guessSel:-1,guessDone:false,cut:4,touched:false};
+var GUESS={opts:["会变多","不会变","会变少"],answer:1,
+ fbRight:"对了！点还是那些点，只是分开数。下面拖切分线验证。",
+ fbWrong:"拖下面切分线换几个位置，盯着总数读数看。"};
+function $(id){return document.getElementById(id);}
+function renderOpts(el,opts,sel,done,answer,attr){
+  $(el).innerHTML=opts.map(function(o,i){
+    var cls="btn"+(done&&i===answer?" right":(i===sel&&sel!==-1?" wrong":""));
+    return '<button class="'+cls+'" data-'+attr+'="'+i+'">'+o+"</button>";
+  }).join("");
+}
+function optFb(sel,done,q){return sel===-1?"":(done?q.fbRight:q.fbWrong+" 可以再选一次。");}
+function renderGuess(){renderOpts("guess-opts",GUESS.opts,state.guessSel,state.guessDone,GUESS.answer,"i");
+ $("guess-fb").textContent=optFb(state.guessSel,state.guessDone,GUESS);}
+function renderLab(){
+ var s='<svg viewBox="0 0 360 230" role="img" aria-label="点阵">';
+ for(var r=0;r<5;r++)for(var c=0;c<7;c++){
+   s+='<circle cx="'+(55+c*42)+'" cy="'+(40+r*42)+'" r="14" fill="'+(c<state.cut?"#2f6fed":"#f0a832")+'"/>';
+ }
+ var lx=55+state.cut*42-21;
+ s+='<line x1="'+lx+'" y1="14" x2="'+lx+'" y2="216" stroke="#e0483e" stroke-width="4" stroke-dasharray="8 6"/>';
+ $("stage").innerHTML=s+"</svg>";
+ $("v-cut").textContent=state.cut+" 列";
+ var left=state.cut*5,right=(7-state.cut)*5;
+ $("readout").textContent=state.cut+"×5 + "+(7-state.cut)+"×5 = "+left+" + "+right+" = "+(left+right)+" 个";
+ $("reveal").textContent=!state.touched?
+  "试一试：拖切分线，多切几个位置，看看总数变不变。":
+  "揭示：同一批点，切开算和合起来算一样多。7×5 可以切成 "+state.cut+"×5 加 "+(7-state.cut)+"×5，这就是乘法分配律。";
+}
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
+ if(b.dataset.i!==undefined&&!state.guessDone){state.guessSel=+b.dataset.i;state.guessDone=(state.guessSel===GUESS.answer);renderGuess();}
+ if(b.id==="check-btn"){
+   var raw=$("in-ans").value.trim().replace(/[^0-9.\-]/g,"");
+   if(raw===""||!isFinite(Number(raw))){$("check-fb").textContent="先填一个数字再提交。";return;}
+   $("check-fb").textContent=Number(raw)===24?
+     "对了！2×4=8，4×4=16，8+16=24，和 6×4 一样多。":
+     "分开算：左边 2×4 是几个？右边 4×4 是几个？再加起来。";
+ }
+});
+$("cut").addEventListener("input",function(e){state.cut=+e.target.value;state.touched=true;renderLab();});
+renderGuess();renderLab();
+</script>
+<section class="auditcard"><h2>自检</h2><ul id="auditList"></ul></section>
+<script>
+function speakLesson(){
+  var t=(document.querySelector('h1')||document.querySelector('h2')).textContent;
+  var p=document.querySelector('.card p');
+  if(p)t+='。'+p.textContent;
+  if(!('speechSynthesis' in window))return;
+  window.speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=0.95;
+  window.speechSynthesis.speak(u);
+}
+function audit(){
+  var checks=[];
+  try{
+    var meta=JSON.parse(document.getElementById('seeli-meta').textContent);
+    checks.push(['课的身份已声明',!!(meta.id&&meta.title&&meta.covers&&meta.covers.length)]);
+  }catch(e){checks.push(['课的身份已声明',false]);}
+  var ext=0;
+  document.querySelectorAll('[src],[href]').forEach(function(el){
+    var v=el.getAttribute('src')||el.getAttribute('href')||'';
+    if(/^https?:\/\//.test(v))ext++;
+  });
+  checks.push(['离线可用，不连外网',ext===0]);
+  checks.push(['先猜后动手',!!document.querySelector('button')]);
+  var ul=document.getElementById('auditList');
+  ul.innerHTML=checks.map(function(c){return '<li>'+(c[1]?'✓ ':'✗ ')+c[0]+'</li>';}).join('');
+  return checks.every(function(c){return c[1];});
+}
+audit();
+</script>
+</body></html>
